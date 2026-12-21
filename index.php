@@ -713,7 +713,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $email = emailRowForDisplay($email);
                     }
 
-                    echo json_encode([
+                    // False positive: a JSON API answer (Content-Type: application/json),
+                    // not HTML output, and body_html is purified above.
+                    echo json_encode([ // nosemgrep: php.lang.security.injection.echoed-request.echoed-request
                         'success' => true,
                         'email' => $email,
                         'attachments' => $attachments
