@@ -871,6 +871,12 @@ try {
         error_log('Database connection failed (pipe intake, deferring): ' . $e->getMessage());
         exit(75);
     }
+    // A web request must not answer 200 for an outage: a caller such as
+    // Paddle would count its event as delivered and never retry it.
+    if (!headers_sent()) {
+        http_response_code(503);
+        header('Retry-After: 300');
+    }
     // Never print connection details in production, whatever DEBUG_MODE says.
     if ($config['app']['debug_mode'] && !appIsProduction()) {
         die("Databasanslutning misslyckades i {$environment}-miljö: " . $e->getMessage() . 
