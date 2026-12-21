@@ -1133,13 +1133,15 @@ try {
                                 }
                             }
 
-                            // Update expires_at to created_at + ttl days
-                            $uStmt = $pdo->prepare("UPDATE temp_emails SET expires_at = DATE_ADD(created_at, INTERVAL ? DAY) WHERE $col = ?");
-                            $uStmt->execute([$ttl, $unique]);
+                            // Update expires_at to created_at + ttl days. Only the caller's own
+                            // Timed address takes the account lifetime; any other value
+                            // matches no row and gets the same answer.
+                            $uStmt = $pdo->prepare("UPDATE temp_emails SET expires_at = DATE_ADD(created_at, INTERVAL ? DAY) WHERE $col = ? AND pro_user_id = ? AND is_personal = 0");
+                            $uStmt->execute([$ttl, $unique, $userId]);
                             if ($uStmt->rowCount() > 0) {
                                 // Fetch the new expires_at to return to client
-                                $s = $pdo->prepare("SELECT expires_at FROM temp_emails WHERE $col = ? LIMIT 1");
-                                $s->execute([$unique]);
+                                $s = $pdo->prepare("SELECT expires_at FROM temp_emails WHERE $col = ? AND pro_user_id = ? AND is_personal = 0 LIMIT 1");
+                                $s->execute([$unique, $userId]);
                                 $r = $s->fetch(PDO::FETCH_ASSOC);
                                 if ($r && isset($r['expires_at'])) {
                                     $updatedExpires = $r['expires_at'];
