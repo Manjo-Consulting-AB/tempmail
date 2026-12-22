@@ -945,3 +945,40 @@ function paddlePortalTarget(PDO $pdo, int $userId): ?array
         'subscription_ids' => array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)),
     ];
 }
+
+/**
+ * SQL condition, correlated to a pro_users row: the account has a subscription
+ * that is not canceled. $byCustomer also counts one that can only be tied to
+ * the account through its Paddle customer's email_hash.
+ * $skipScheduledCancel leaves out a subscription already set to be canceled.
+ */
+function paddleLiveSubscriptionSql(bool $byCustomer, bool $skipScheduledCancel = false): string
+{
+    $customer = $byCustomer
+        ? " OR ps.customer_id IN (SELECT pc.customer_id FROM paddle_customers pc WHERE pc.email_hash = pro_users.email_hash)"
+        : '';
+    $scheduled = $skipScheduledCancel
+        ? " AND (ps.scheduled_change_action IS NULL OR ps.scheduled_change_action <> 'cancel')"
+        : '';
+    return "EXISTS (SELECT 1 FROM paddle_subscriptions ps WHERE ps.status <> 'canceled'{$scheduled} AND (ps.pro_user_id = pro_users.id{$customer}))";
+}
+
+/**
+ * Whether to tell the account holder, when they ask for the account to be
+ * deleted, that their subscription is not canceled by that. Information only,
+ * so it is fail-soft: on any error it answers false and logs a WARNING.
+ */
+function paddleDeletionNoticeNeeded(PDO $pdo, int $userId): bool
+{
+    try {
+        $byCustomer = function_exists('tableHasColumn') && tableHasColumn('paddle_customers', 'email_hash');
+        $stmt = $pdo->prepare('SELECT 1 FROM pro_users WHERE id = ? AND ' . paddleLiveSubscriptionSql($byCustomer, true));
+        $stmt->execute([$userId]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        if (function_exists('logMessage')) {
+            logMessage('WARNING', 'Could not check for a live subscription', ['user_id' => $userId, 'error' => $e->getMessage()]);
+        }
+        return false;
+    }
+}

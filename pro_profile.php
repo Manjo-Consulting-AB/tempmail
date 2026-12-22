@@ -120,6 +120,20 @@ function pro_user_has_password(int $userId): bool {
 
 // Pro-gating: används av de actions som kräver aktivt Pro-konto.
 // Se documentaion/ACCOUNT_TIERS.md §3.
+/**
+ * The account-deletion mail, with a paragraph after the greeting when the
+ * account has a live subscription: deleting the account does not cancel it.
+ */
+function withSubscriptionNotice(PDO $pdo, int $userId, string $message, ?string $locale): string {
+    require_once __DIR__ . '/paddle_sync.php';
+    if (!paddleDeletionNoticeNeeded($pdo, $userId)) {
+        return $message;
+    }
+    $notice = t('mail.delete_subscription.notice', ['button' => t('profile.account.billing_btn', [], $locale)], $locale);
+    [$greeting, $rest] = explode("\n\n", $message, 2) + [1 => ''];
+    return $greeting . "\n\n" . $notice . "\n\n" . $rest;
+}
+
 function require_pro(int $userId): void {
     if (!proUserIsPro($userId)) {
         logMessage('INFO', 'Pro-only action refused for non-pro account', ['user_id' => $userId]);
@@ -1061,6 +1075,7 @@ try {
                     // The original mail's subject reads "Confirm account deletion", the resend's "Confirm your account deletion": two keys keep English byte-identical.
                     $subject = mailEncodeSubject(t('mail.confirm_delete_resend.subject', [], $locale));
                     $message = t('mail.confirm_delete_resend.body', ['link' => $confirmUrl], $locale);
+                    $message = withSubscriptionNotice($pdo, $userId, $message, $locale);
                     @mail($to, $subject, $message, $headersStr);
                     send_json(['success' => true, 'message' => t('profile.message.resent_your_email')]);
                 }
@@ -1965,6 +1980,7 @@ try {
                 $subject = mailEncodeSubject(t('mail.confirm_delete.subject', [], $locale));
                 // 2 = the hours in the '+2 hours' expiry above; a number is a placeholder, never part of the copy.
                 $message = t('mail.confirm_delete.body', ['link' => $confirmUrl, 'hours' => 2], $locale);
+                $message = withSubscriptionNotice($pdo, $userId, $message, $locale);
                 $from = $_ENV['EMAIL_FROM'] ?? ('noreply@' . ($config['email']['domain'] ?? 'manjo.me'));
                 $headers = [];
                 $headers[] = 'From: Mail Shield <' . $from . '>';
