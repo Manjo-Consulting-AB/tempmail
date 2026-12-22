@@ -1837,9 +1837,11 @@ try {
 
                     // Record delivery attempt
                     try {
-                        $dstmt = $pdo->prepare("INSERT INTO pro_webhook_deliveries (webhook_id, user_id, payload, attempts, status, response_body, http_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
-                        $status = ($httpCode >= 200 && $httpCode < 300) ? 'success' : 'failed';
-                        $dstmt->execute([$id, $userId, json_encode($payload, JSON_UNESCAPED_UNICODE), 1, $status, $respBody, $httpCode]);
+                        $dstmt = $pdo->prepare("INSERT INTO pro_webhook_deliveries (webhook_id, user_id, payload, attempts, status, last_error, response_body, response_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())");
+                        $status = ($httpCode >= 200 && $httpCode < 300) ? 'succeeded' : 'failed';
+                        // What the delivery list shows under a failed row, as the worker writes it.
+                        $lastError = $status === 'failed' ? 'HTTP ' . (int) $httpCode : null;
+                        $dstmt->execute([$id, $userId, json_encode($payload, JSON_UNESCAPED_UNICODE), 1, $status, $lastError, $respBody, $httpCode]);
                     } catch (Exception $e) {
                         logMessage('WARNING', 'Failed recording webhook test delivery', ['error' => $e->getMessage(), 'webhook_id' => $id]);
                     }

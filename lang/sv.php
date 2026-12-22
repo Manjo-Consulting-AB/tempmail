@@ -1090,6 +1090,7 @@ return [
     'contact.error.invalid_category' => 'Ogiltig kategori vald',
     'contact.error.message_required' => 'Du måste skriva ett meddelande',
     'contact.error.too_long' => 'Meddelandet är för långt (högst {max} tecken)',
+    'contact.error.rate_limited' => 'Du har skickat för många meddelanden. Försök igen senare.',
     'welcome.meta.title' => 'Tack · Mail Shield',
     'welcome.meta.desc' => 'Din betalning till Mail Shield gick igenom.',
     'welcome.heading' => 'Tack för ditt köp',

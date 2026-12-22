@@ -46,6 +46,7 @@ Standardvärdena sätts i `abuseGuardSettings()`. Env-variabler i `.env.*` skriv
 | `generate` per IP och dygn (anonym) | 30 | `ABUSE_GENERATE_IP_DAY` |
 | `generate` per konto och dygn | 30 | `ABUSE_GENERATE_USER_DAY` |
 | `create_personal` per konto och dygn | 20 | `ABUSE_PERSONAL_USER_DAY` |
+| Kontaktformuläret per konto och timme / dygn (`pro_contact.php`) | 5 / 20 | `ABUSE_CONTACT_USER_HOUR` / `ABUSE_CONTACT_USER_DAY` |
 | Överträdelser inom 24 h innan kontokarantän | 3 | `ABUSE_ACCOUNT_STRIKES_DAY` |
 | Kontokarantänens längd i minuter | 360 | `ABUSE_ACCOUNT_QUARANTINE_MINUTES` |
 | Kontokarantäner inom 7 dygn innan förslag om avstängning | 2 | `ABUSE_ACCOUNT_QUARANTINES_WEEK` |

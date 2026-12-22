@@ -145,9 +145,13 @@ CREATE TABLE pro_webhook_deliveries (
     user_id INTEGER NOT NULL,
     payload TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'pending',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
+    last_error TEXT NULL,
     next_attempt_at TEXT NULL,
-    created_at TEXT NULL
+    response_code INTEGER NULL,
+    response_body TEXT NULL,
+    created_at TEXT NULL,
+    updated_at TEXT NULL
 );
 
 CREATE TABLE pending_profile_changes (

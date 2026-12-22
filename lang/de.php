@@ -1091,6 +1091,7 @@ return [
     'contact.error.invalid_category' => 'Ungültige Kategorie ausgewählt',
     'contact.error.message_required' => 'Eine Nachricht ist erforderlich',
     'contact.error.too_long' => 'Nachricht zu lang (höchstens {max} Zeichen)',
+    'contact.error.rate_limited' => 'Du hast zu viele Nachrichten gesendet. Bitte versuche es später erneut.',
     'welcome.meta.title' => 'Vielen Dank · Mail Shield',
     'welcome.meta.desc' => 'Deine Zahlung für Mail Shield ist eingegangen.',
     'welcome.heading' => 'Vielen Dank für deinen Kauf',
