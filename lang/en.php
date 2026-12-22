@@ -433,6 +433,12 @@ return [
     'auth.error.unknown_action'           => 'Unknown request',
     'auth.message.voucher_redeemed'       => 'Voucher redeemed successfully',
     'auth.message.check_email'            => 'Check your email to finish creating your account',
+    'auth.confirm.title' => 'Confirm your password',
+    'auth.confirm.sub' => 'Type the password you chose when you registered. It starts working once you have confirmed it here.',
+    'auth.confirm.submit' => 'Confirm and sign in',
+    'auth.confirm.skip_hint' => 'Did not register yourself, or forgot the password? Continue without one. You can set a password later in your profile.',
+    'auth.confirm.skip' => 'Continue without a password',
+    'auth.confirm.error' => 'That is not the password this link was sent for. Try again, or continue without one.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Invalid email address',
@@ -1071,6 +1077,7 @@ return [
     'profile.delete.mail_sent_btn' => 'Mail sent',
     'profile.delete.sent' => 'A confirmation link has been sent to your email. Click the link to complete account deletion.',
     'profile.delete.failed' => 'Failed to create deletion request',
+    'profile.delete_subscription.notice' => 'Deleting your account does not cancel your subscription. Cancel it first under {button} on the Plan card.',
     'contact.meta.title' => 'Contact support · Mail Shield',
     'contact.title' => 'Contact support',
     'contact.lede' => 'Messages go straight to the team. We reply by email to the address on your account.',
@@ -1172,6 +1179,7 @@ return [
     'mail.confirm_delete.body' => "Hello,\n\nA request was made to permanently delete your Mail Shield account.\n\nIf you want to proceed, please confirm by clicking the link below (valid for {hours} hours):\n\n{link}\n\nIf you did not request this, ignore this email.\n\nRegards,\nThe Mail Shield Team",
     'mail.confirm_delete_resend.subject' => "Confirm your account deletion for Mail Shield",
     'mail.confirm_delete_resend.body' => "Hello,\n\nThis is a resend of the confirmation link for your Mail Shield account deletion request.\n\nPlease confirm the deletion by clicking the link below:\n\n{link}\n\nIf you did not request this change, ignore this email or contact support.\n\nRegards,\nThe Mail Shield Team",
+    'mail.delete_subscription.notice' => 'Important: your Mail Shield subscription is not cancelled when you delete your account. Before you confirm the deletion, sign in and cancel it under {button}, on the Plan card in your profile.',
     'mail.digest.subject' => ['one' => "Mail Shield: You have {count} waiting message", 'other' => "Mail Shield: You have {count} waiting messages"],
     'mail.digest.body' => [
         'one' => "Hello,\n\nYou have {count} message waiting in your Mail Shield account.\n\nVisit your inbox to read them:\n{link}\n\nMessages:\n{lines}\n\nThis is an automated summary from Mail Shield.\n",

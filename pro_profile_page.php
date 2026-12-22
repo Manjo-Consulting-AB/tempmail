@@ -95,6 +95,11 @@ try {
     logMessage('WARNING', 'Failed checking for Paddle billing', ['user_id' => (int) $_SESSION['pro_user_id'], 'error' => $e->getMessage()]);
 }
 
+// Deleting the account does not cancel a live subscription: say so by the button.
+$deleteNotice = function_exists('paddleDeletionNoticeNeeded') && paddleDeletionNoticeNeeded($pdo, (int) $_SESSION['pro_user_id'])
+    ? t('profile.delete_subscription.notice', ['button' => t('profile.account.billing_btn')])
+    : '';
+
 // Whether the account owns any webhook at all — the existence check behind the
 // per-address Pause/Start control (#251 step 5). kind is deliberately not
 // consulted: Pushover is just another hook now, and a paused hook is still a
@@ -697,6 +702,9 @@ $mcpDesktopConfig = '{
                             <div class="ms-card">
                                 <p class="ms-card__desc"><?php echo te('profile.delete.desc_permanent'); ?></p>
                                 <p class="ms-card__desc"><?php echo te('profile.delete.desc_email'); ?></p>
+<?php if ($deleteNotice !== '') : ?>
+                                <p class="ms-card__desc" id="deleteSubscriptionNotice"><strong><?php echo htmlspecialchars($deleteNotice); ?></strong></p>
+<?php endif; ?>
                                 <button type="button" id="deleteAccountBtn" class="btn btn-danger"><?php echo te('profile.delete.btn'); ?></button>
                             </div>
                         </section>
@@ -2572,7 +2580,7 @@ require __DIR__ . '/partials/i18n_js.php';
 
             // Delete account handler
             $('#deleteAccountBtn').on('click', function(){
-                if (!confirm(msT('profile.delete.confirm', 'Delete account? This will permanently remove your Pro account and cannot be undone. Continue?'))) return;
+                if (!confirm(msT('profile.delete.confirm', 'Delete account? This will permanently remove your Pro account and cannot be undone. Continue?')<?php if ($deleteNotice !== '') : ?> + '\n\n' + <?php echo json_encode($deleteNotice, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?><?php endif; ?>)) return;
                 var $btn = $(this).prop('disabled', true);
                 $.post('pro_profile.php', { action: 'delete_account' }, function(r){
                     if (r && r.success) {

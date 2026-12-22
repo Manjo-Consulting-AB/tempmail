@@ -221,3 +221,63 @@ if (!function_exists('pendingChangeStoredToken')) {
         return authTokenStoredValue($pdo, 'pending_profile_changes', $token);
     }
 }
+
+/*
+ * Registration passwords (ACCOUNT_TIERS.md §4.1). A password typed on the
+ * registration form is not the account's password until whoever opens the
+ * link has typed it again. Until then only its hash is kept, in
+ * pending_profile_changes, tied to the token of that link. The row uses the
+ * existing 'set_password' action with used = 1 (so no schema change, and it
+ * never shows up as a pending change or confirms through
+ * confirm_profile_change) and its own key in data.
+ */
+if (!function_exists('registrationPasswordRemember')) {
+    function registrationPasswordRemember(PDO $pdo, int $userId, string $token, string $passwordHash, int $validMinutes = 30): void
+    {
+        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$validMinutes} minutes"));
+        $stmt = $pdo->prepare("INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at, used) VALUES (?, 'set_password', ?, ?, ?, 1)");
+        $stmt->execute([$userId, json_encode(['registration_password_hash' => $passwordHash]), pendingChangeStoredToken($pdo, $token), $expiresAt]);
+    }
+}
+
+if (!function_exists('registrationPasswordPending')) {
+    /**
+     * The password the opener of this link has to type again, as
+     * ['user_id' => int, 'hash' => string], or null when there is none: an
+     * unusable link, a verified account, or an unverified one without a
+     * password. A row from before this table was used still has its hash in
+     * pro_users.password_hash. Claims nothing.
+     */
+    function registrationPasswordPending(PDO $pdo, string $token): ?array
+    {
+        if (!authTokenIsValidFormat($token)) {
+            return null;
+        }
+        $stmt = $pdo->prepare(
+            "SELECT lt.user_id, lt.expires_at, pu.password_hash
+               FROM login_tokens lt JOIN pro_users pu ON lt.user_id = pu.id
+              WHERE lt.token IN (?, ?) AND lt.used = 0 AND pu.email_verified_at IS NULL LIMIT 1"
+        );
+        $stmt->execute(authTokenLookupValues($token));
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || authTokenIsExpired($row['expires_at'])) {
+            return null;
+        }
+        $hash = (string) ($row['password_hash'] ?? '');
+        $pending = pendingChangeFindByToken($pdo, $token);
+        if ($pending && (int) $pending['user_id'] === (int) $row['user_id']) {
+            $data = json_decode((string) $pending['data'], true);
+            $hash = (string) ($data['registration_password_hash'] ?? $hash);
+        }
+        return $hash === '' ? null : ['user_id' => (int) $row['user_id'], 'hash' => $hash];
+    }
+}
+
+if (!function_exists('registrationPasswordForget')) {
+    /** Drops what an account's registrations left behind, once it is verified. */
+    function registrationPasswordForget(PDO $pdo, int $userId): void
+    {
+        $pdo->prepare("DELETE FROM pending_profile_changes WHERE user_id = ? AND action = 'set_password' AND used = 1")
+            ->execute([$userId]);
+    }
+}

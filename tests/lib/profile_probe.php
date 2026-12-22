@@ -162,9 +162,9 @@ function ms_pp_reset(array $probe, ?callable $setup = null): void
 /** The Paddle tables with one linked subscription for $userId. */
 function ms_pp_paddle_rows(PDO $pdo, int $userId): void
 {
-    $pdo->exec('CREATE TABLE paddle_subscriptions (subscription_id TEXT PRIMARY KEY, customer_id TEXT, pro_user_id INTEGER, status TEXT, updated_at TEXT)');
+    $pdo->exec('CREATE TABLE paddle_subscriptions (subscription_id TEXT PRIMARY KEY, customer_id TEXT, pro_user_id INTEGER, status TEXT, scheduled_change_action TEXT, updated_at TEXT)');
     $pdo->exec('CREATE TABLE paddle_transactions (transaction_id TEXT PRIMARY KEY, customer_id TEXT, pro_user_id INTEGER, updated_at TEXT)');
-    $pdo->prepare("INSERT INTO paddle_subscriptions VALUES ('sub_1', 'ctm_01abcdefghjkmnpqrstvwxyz12', ?, 'active', '2026-01-01 00:00:00')")->execute([$userId]);
+    $pdo->prepare("INSERT INTO paddle_subscriptions (subscription_id, customer_id, pro_user_id, status, updated_at) VALUES ('sub_1', 'ctm_01abcdefghjkmnpqrstvwxyz12', ?, 'active', '2026-01-01 00:00:00')")->execute([$userId]);
 }
 
 /** The referrals table, one friend who joined through $referrerId's link, and codes for the two. */

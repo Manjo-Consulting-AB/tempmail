@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Requête inconnue',
     'auth.message.voucher_redeemed'       => 'Code d’activation utilisé avec succès',
     'auth.message.check_email'            => 'Vérifie tes e-mails pour terminer la création de ton compte',
+    'auth.confirm.title' => 'Confirme ton mot de passe',
+    'auth.confirm.sub' => 'Saisis le mot de passe que tu as choisi lors de ton inscription. Il sera actif une fois confirmé ici.',
+    'auth.confirm.submit' => 'Confirmer et se connecter',
+    'auth.confirm.skip_hint' => 'Tu ne t’es pas inscrit toi-même ou tu as oublié le mot de passe ? Continue sans. Tu pourras en définir un plus tard dans ton profil.',
+    'auth.confirm.skip' => 'Continuer sans mot de passe',
+    'auth.confirm.error' => 'Ce n’est pas le mot de passe associé à ce lien. Réessaie ou continue sans.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Adresse e-mail non valide',
@@ -1067,6 +1073,7 @@ return [
     'profile.delete.mail_sent_btn' => 'E-mail envoyé',
     'profile.delete.sent' => 'Un lien de confirmation a été envoyé à ton e-mail. Clique sur le lien pour finaliser la suppression du compte.',
     'profile.delete.failed' => 'Impossible de créer la demande de suppression',
+    'profile.delete_subscription.notice' => 'Supprimer ton compte n’annule pas ton abonnement. Annule-le d’abord via {button}, sur la carte Formule.',
     'contact.meta.title' => 'Contacter le support · Mail Shield',
     'contact.title' => 'Contacter le support',
     'contact.lede' => 'Les messages sont transmis directement à l’équipe. Nous répondons par e-mail à l’adresse de ton compte.',
@@ -1168,6 +1175,7 @@ return [
     'mail.confirm_delete.body' => "Bonjour,\n\nUne demande a été faite pour supprimer définitivement ton compte Mail Shield.\n\nSi tu veux continuer, confirme en cliquant sur le lien ci-dessous (valable {hours} heures) :\n\n{link}\n\nSi tu n’as pas fait cette demande, ignore cet e-mail.\n\nCordialement,\nL’équipe Mail Shield",
     'mail.confirm_delete_resend.subject' => "Confirme ta suppression de compte Mail Shield",
     'mail.confirm_delete_resend.body' => "Bonjour,\n\nVoici un nouvel envoi du lien de confirmation de ta demande de suppression de compte Mail Shield.\n\nConfirme la suppression en cliquant sur le lien ci-dessous :\n\n{link}\n\nSi tu n’as pas fait cette demande, ignore cet e-mail ou contacte le support.\n\nCordialement,\nL’équipe Mail Shield",
+    'mail.delete_subscription.notice' => 'Important : ton abonnement Mail Shield n’est pas annulé quand tu supprimes ton compte. Avant de confirmer la suppression, connecte-toi et annule-le via {button}, sur la carte Formule de ton profil.',
     'mail.digest.subject' => ['one' => "Mail Shield : tu as {count} message en attente", 'other' => "Mail Shield : tu as {count} messages en attente"],
     'mail.digest.body' => [
         'one' => "Bonjour,\n\nTu as {count} message en attente dans ton compte Mail Shield.\n\nRends-toi dans ta boîte de réception pour les lire :\n{link}\n\nMessages :\n{lines}\n\nCeci est un récapitulatif automatique de Mail Shield.\n",

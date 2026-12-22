@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Ungültige Anfrage',
     'auth.message.voucher_redeemed'       => 'Gutscheincode erfolgreich eingelöst',
     'auth.message.check_email'            => 'Prüfe dein E-Mail-Postfach, um die Erstellung deines Kontos abzuschließen',
+    'auth.confirm.title' => 'Bestätige dein Passwort',
+    'auth.confirm.sub' => 'Gib das Passwort ein, das du bei der Registrierung gewählt hast. Es gilt, sobald du es hier bestätigt hast.',
+    'auth.confirm.submit' => 'Bestätigen und anmelden',
+    'auth.confirm.skip_hint' => 'Du hast dich nicht selbst registriert oder das Passwort vergessen? Fahre ohne Passwort fort. Du kannst später in deinem Profil eines festlegen.',
+    'auth.confirm.skip' => 'Ohne Passwort fortfahren',
+    'auth.confirm.error' => 'Das ist nicht das Passwort zu diesem Link. Versuche es erneut oder fahre ohne Passwort fort.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Ungültige E-Mail-Adresse',
@@ -1068,6 +1074,7 @@ return [
     'profile.delete.mail_sent_btn' => 'E-Mail gesendet',
     'profile.delete.sent' => 'Ein Bestätigungslink wurde an deine E-Mail-Adresse gesendet. Klicke auf den Link, um die Kontolöschung abzuschließen.',
     'profile.delete.failed' => 'Löschanfrage konnte nicht erstellt werden',
+    'profile.delete_subscription.notice' => 'Wenn du dein Konto löschst, wird dein Abonnement nicht gekündigt. Kündige es zuerst unter {button} auf der Karte Tarif.',
     'contact.meta.title' => 'Support kontaktieren · Mail Shield',
     'contact.title' => 'Support kontaktieren',
     'contact.lede' => 'Nachrichten gehen direkt ans Team. Wir antworten per E-Mail an die Adresse in deinem Konto.',
@@ -1169,6 +1176,7 @@ return [
     'mail.confirm_delete.body' => "Hallo,\n\nes wurde beantragt, dein Konto bei Mail Shield endgültig zu löschen.\n\nWenn du fortfahren möchtest, bestätige dies, indem du auf den folgenden Link klickst (gültig für {hours} Stunden):\n\n{link}\n\nWenn du das nicht beantragt hast, ignoriere diese E-Mail.\n\nViele Grüße,\nDein Mail-Shield-Team",
     'mail.confirm_delete_resend.subject' => "Bitte bestätige die Löschung deines Kontos bei Mail Shield",
     'mail.confirm_delete_resend.body' => "Hallo,\n\nhier ist die erneute Zusendung des Bestätigungslinks für deine Anfrage zur Löschung deines Kontos bei Mail Shield.\n\nBitte bestätige die Löschung, indem du auf den folgenden Link klickst:\n\n{link}\n\nWenn du diese Löschung nicht beantragt hast, ignoriere diese E-Mail oder kontaktiere den Support.\n\nViele Grüße,\nDein Mail-Shield-Team",
+    'mail.delete_subscription.notice' => 'Wichtig: Wenn du dein Konto löschst, wird dein Mail-Shield-Abonnement nicht gekündigt. Melde dich an und kündige es vor der Bestätigung der Löschung unter {button}, auf der Karte Tarif in deinem Profil.',
     'mail.digest.subject' => ['one' => "Mail Shield: Du hast {count} wartende Nachricht", 'other' => "Mail Shield: Du hast {count} wartende Nachrichten"],
     'mail.digest.body' => [
         'one' => "Hallo,\n\nDu hast {count} Nachricht, die in deinem Konto bei Mail Shield auf dich wartet.\n\nRufe deinen Posteingang auf, um sie zu lesen:\n{link}\n\nNachrichten:\n{lines}\n\nDies ist eine automatische Zusammenfassung von Mail Shield.\n",

@@ -88,9 +88,10 @@ $source = (string)file_get_contents(__DIR__ . '/../cron/cleanup.php');
 if (preg_match('/^const PRO_DOWNGRADE_MARGIN_DAYS = .*?;$/m', $source, $m)) {
     eval($m[0]);
 }
-foreach (['cleanupExpiredProUsers', 'cleanupInactiveRegularAccounts'] as $name) {
+$source .= "\n" . (string)file_get_contents(__DIR__ . '/../paddle_sync.php');
+foreach (['paddleLiveSubscriptionSql', 'cleanupExpiredProUsers', 'cleanupInactiveRegularAccounts'] as $name) {
     if (!preg_match('/^function ' . $name . '\(.*?^\}$/ms', $source, $m)) {
-        fwrite(STDERR, "$name() not found in cron/cleanup.php\n");
+        fwrite(STDERR, "$name() not found\n");
         exit(1);
     }
     eval($m[0]);
