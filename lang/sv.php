@@ -913,7 +913,7 @@ return [
     'profile.digest.frequency_label' => 'Frekvens (dagar)',
     'profile.digest.hour_label' => 'Sändningstid (timme)',
     'profile.digest.tz_label' => 'Tidszon',
-    'profile.digest.note' => 'Sammanfattningar skickas högst en gång per {hours} timmar och inte oftare än {days} dag. Frekvensen kan inte vara högre än adressens livslängd minus {days} dag.',
+    'profile.digest.note' => 'Sammanfattningar skickas högst en gång per dag, efter det klockslag du väljer, och bara när det finns ny e-post. Antalet dagar mellan sammanfattningarna kan inte vara fler än adressens livslängd minus {days} dag.',
     'profile.digest.tip' => 'Tips: För att sammanfattningsmejlen ska nå din inkorg, lägg till {strong}noreply@{domain}{strong_end} i din adressbok eller i listan över betrodda avsändare (det minskar risken att de märks som skräppost).',
     'profile.digest.pro_required' => 'Sammanfattningsmejl kräver ett Pro-konto.',
     'profile.digest.ttl_one_note' => 'Sammanfattningar är inte tillgängliga när adressens livslängd är {days} dag.',

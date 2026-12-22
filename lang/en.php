@@ -917,7 +917,7 @@ return [
     'profile.digest.frequency_label' => 'Frequency (days)',
     'profile.digest.hour_label' => 'Send time (hour)',
     'profile.digest.tz_label' => 'Timezone',
-    'profile.digest.note' => 'Digests will be sent at most once per {hours} hours and no more frequently than {days} day. Frequency cannot exceed address TTL - {days} day.',
+    'profile.digest.note' => 'Digests are sent at most once a day, after the hour you choose, and only when there is new mail. The number of days between digests cannot be more than the address lifetime minus {days} day.',
     'profile.digest.tip' => 'Tip: To help ensure digest emails reach your inbox, add {strong}noreply@{domain}{strong_end} to your address book or trusted senders list (this reduces the chance of digests being marked as spam).',
     'profile.digest.pro_required' => 'Digest emails require a Pro account.',
     'profile.digest.ttl_one_note' => 'Digests are not available when address TTL is {days} day.',

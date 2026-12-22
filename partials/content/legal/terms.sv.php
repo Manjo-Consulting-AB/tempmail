@@ -50,7 +50,7 @@ return [
     'lede'        => 'Dessa villkor är avtalet mellan dig och oss när du använder Mail Shield. De är skrivna för att läsas, så de är korta där de kan vara det.',
     'description' => 'Villkoren som gäller när du använder Mail Shield, inklusive Pro-planer som säljs via Paddle som Merchant of Record.',
     'path'        => '/terms.php',
-    'updated'     => '2026-10-15',
+    'updated'     => '2026-12-22',
     'sections'    => [
         [
             'id'      => 'who',

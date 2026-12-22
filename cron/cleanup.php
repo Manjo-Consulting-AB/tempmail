@@ -610,7 +610,7 @@ function sendInactivityWarningEmail($email, $userId = null) {
  * FK-cascade (se kommentar vid raderingskoden nedan) och slutligen
  * pro_users-raden. Ett konto med en Paddle-prenumeration som inte är avslutad
  * raderas aldrig.
- * * Konton med account_type = 'pro' rörs ALDRIG, oavsett hur inaktiva de är -
+ * Konton med account_type = 'pro' rörs ALDRIG, oavsett hur inaktiva de är -
  * frågorna nedan scopas alltid till account_type = 'regular'.
  *
  * Bakåtkompatibilitet: saknas account_type, last_login_at, pro_expires_at eller

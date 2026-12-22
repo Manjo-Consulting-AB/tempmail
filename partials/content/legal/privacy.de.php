@@ -45,7 +45,7 @@ return [
     'lede'        => 'Mail Shield gibt es, damit deine Haupt-Adresse dort bleibt, wo sie hingehört, und nicht an Orten landet, an denen sie nichts zu suchen hat. Diese Seite beschreibt, was wir dafür erheben, warum, wie lange wir es speichern und wer es sonst noch zu sehen bekommt.',
     'description' => 'Welche personenbezogenen Daten Mail Shield erhebt, warum, wie lange sie gespeichert werden und wer sie verarbeitet – einschließlich der Zahlungen, die über Paddle abgewickelt werden.',
     'path'        => '/privacy.php',
-    'updated'     => '2026-10-11',
+    'updated'     => '2026-12-22',
     'sections'    => [
         [
             'id'      => 'controller',

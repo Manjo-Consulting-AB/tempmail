@@ -913,7 +913,7 @@ return [
     'profile.digest.frequency_label' => 'Fréquence (jours)',
     'profile.digest.hour_label' => 'Heure d’envoi (heure)',
     'profile.digest.tz_label' => 'Fuseau horaire',
-    'profile.digest.note' => 'Les récapitulatifs sont envoyés au plus une fois toutes les {hours} heures et jamais plus souvent qu’une fois par {days} jour. La fréquence ne peut pas dépasser la durée de vie de l’adresse - {days} jour.',
+    'profile.digest.note' => 'Les récapitulatifs sont envoyés au plus une fois par jour, après l’heure que vous choisissez, et seulement s’il y a de nouveaux e-mails. Le nombre de jours entre deux récapitulatifs ne peut pas dépasser la durée de vie de l’adresse moins {days} jour.',
     'profile.digest.tip' => 'Astuce : pour que les récapitulatifs arrivent bien dans ta boîte de réception, ajoute {strong}noreply@{domain}{strong_end} à ton carnet d’adresses ou à ta liste d’expéditeurs de confiance (cela réduit le risque que les récapitulatifs soient classés comme spam).',
     'profile.digest.pro_required' => 'Les e-mails récapitulatifs nécessitent un compte Pro.',
     'profile.digest.ttl_one_note' => 'Les récapitulatifs ne sont pas disponibles lorsque la durée de vie de l’adresse est de {days} jour.',
