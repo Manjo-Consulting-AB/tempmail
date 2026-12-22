@@ -547,8 +547,8 @@ class ImapProcessor
             $code = (int)($res['code'] ?? 0);
             $body = $res['body'] ?? null;
             if ($code >= 200 && $code < 300) {
-                $u = $this->pdo->prepare("UPDATE pro_webhook_deliveries SET status='succeeded', attempts=attempts+1, last_error=NULL, response_code=?, response_body=?, updated_at=NOW() WHERE id=?");
-                $u->execute([$code, $body, $deliveryId]);
+                $u = $this->pdo->prepare("UPDATE pro_webhook_deliveries SET status='succeeded', attempts=attempts+1, last_error=NULL, response_code=?, response_body=NULL, payload='{}', updated_at=NOW() WHERE id=?");
+                $u->execute([$code, $deliveryId]);
                 $this->log('INFO', 'Webhook delivered successfully', [
                     'delivery_id' => $deliveryId,
                     'webhook_id' => $hook['id'],

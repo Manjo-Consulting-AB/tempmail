@@ -146,12 +146,13 @@ $deliver = static function (int $id, string $query) use ($pdo, $processor, $port
 
 $row = $deliver(1, 'code=200');
 check('a long answer still counts as delivered', $row['status'] === 'succeeded' && (int) $row['response_code'] === 200, $row['status']);
+check('a delivered row keeps no response body', $row['response_body'] === null);
+$row = $deliver(2, 'code=500');
 check('the stored body stops at the limit', strlen((string) $row['response_body']) <= 65535 && strlen((string) $row['response_body']) >= 65000, (string) strlen((string) $row['response_body']));
 check('the stored body is valid UTF-8', preg_match('//u', (string) $row['response_body']) === 1);
-$row = $deliver(2, 'code=500');
 check('a long error answer is retried with its own status', $row['status'] === 'pending' && (int) $row['response_code'] === 500);
 check('the stored error excerpt is short and valid UTF-8', strlen((string) $row['last_error']) <= 2010 && preg_match('//u', (string) $row['last_error']) === 1);
-$row = $deliver(3, 'small=1');
+$row = $deliver(3, 'small=1&code=500');
 check('a short answer is stored whole', $row['response_body'] === '{"status":"ok"}');
 
 $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);

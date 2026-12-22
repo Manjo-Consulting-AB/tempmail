@@ -271,7 +271,7 @@ $pdo->exec('CREATE TABLE magic_link_requests (id INTEGER PRIMARY KEY AUTOINCREME
 $pdo->exec('CREATE TABLE login_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, token TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)');
 $pdo->exec('CREATE TABLE pending_profile_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, action TEXT NOT NULL, data TEXT, token TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)');
 $pdo->exec('CREATE TABLE pro_webhooks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL)');
-$pdo->exec('CREATE TABLE pro_webhook_deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT, webhook_id INTEGER NOT NULL)');
+$pdo->exec('CREATE TABLE pro_webhook_deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT, webhook_id INTEGER NOT NULL, user_id INTEGER)');
 $pdo->exec('CREATE TABLE temp_emails (id INTEGER PRIMARY KEY AUTOINCREMENT, unique_address TEXT NOT NULL, pro_user_id INTEGER NULL, is_personal INTEGER NOT NULL DEFAULT 0)');
 $pdo->exec(rememberSchema());
 

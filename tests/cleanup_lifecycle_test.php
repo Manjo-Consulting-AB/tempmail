@@ -45,7 +45,7 @@ foreach ([
     'CREATE TABLE temp_emails (id INTEGER PRIMARY KEY, pro_user_id INTEGER, unique_address TEXT, is_personal INTEGER, feed_token TEXT)',
     'CREATE TABLE stored_emails (id INTEGER PRIMARY KEY, temp_email_id INTEGER)',
     'CREATE TABLE pro_webhooks (id INTEGER PRIMARY KEY, user_id INTEGER, filter_mode TEXT)',
-    'CREATE TABLE pro_webhook_deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER)',
+    'CREATE TABLE pro_webhook_deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER, user_id INTEGER)',
     'CREATE TABLE login_tokens (user_id INTEGER)',
     'CREATE TABLE pending_profile_changes (user_id INTEGER)',
     'CREATE TABLE pro_user_totp (user_id INTEGER)',
@@ -162,6 +162,7 @@ cleanupInactiveRegularAccounts();
 check('a warning older than the end of Pro does not count: warned again, not deleted', row(13) !== null && $mailed === [13]);
 
 reset_db();
+$pdo->exec('INSERT INTO pro_webhook_deliveries (webhook_id, user_id) VALUES (999, 16), (999, 14)');
 user(14, ['last_login_at' => ago(400), 'inactivity_warned_at' => ago(40)]);
 user(15, ['last_login_at' => ago(400), 'inactivity_warned_at' => ago(40)]);
 user(16, ['last_login_at' => ago(400), 'inactivity_warned_at' => ago(40)]);
@@ -172,6 +173,8 @@ cleanupInactiveRegularAccounts();
 check('an account with a live subscription is kept', row(14) !== null);
 check('... also one linked only through the Paddle customer', row(15) !== null);
 check('a canceled subscription and no subscription do not keep an account', row(16) === null && row(17) === null);
+check('a removed account\'s delivery records go by user id too',
+    $pdo->query('SELECT user_id FROM pro_webhook_deliveries')->fetchAll(PDO::FETCH_COLUMN) == [14]);
 
 foreach (['pro_users.pro_expires_at', 'pro_users.inactivity_warned_at', 'paddle_subscriptions.pro_user_id'] as $column) {
     reset_db();

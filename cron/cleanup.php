@@ -13,6 +13,7 @@ require_once __DIR__ . '/../address_cooldown.php';
 require_once __DIR__ . '/../feed_token.php';
 require_once __DIR__ . '/../mcp_tokens.php';
 require_once __DIR__ . '/../oauth_server.php';
+require_once __DIR__ . '/../retention_sweeps.php';
 
 // Säkerhetskontroll - endast CLI eller localhost eller HTTP-anrop med giltig hemlig nyckel
 // För att tillåta cron via HTTP (wget/curl), sätt miljövariabeln CRON_HTTP_SECRET i produktion
@@ -774,6 +775,7 @@ function cleanupInactiveRegularAccounts() {
             try {
                 $delDeliveries = $pdo->prepare("DELETE d FROM pro_webhook_deliveries d JOIN pro_webhooks w ON w.id = d.webhook_id WHERE w.user_id = ?");
                 $delDeliveries->execute([$userId]);
+                $pdo->prepare("DELETE FROM pro_webhook_deliveries WHERE user_id = ?")->execute([$userId]);
 
                 $delWebhooks = $pdo->prepare("DELETE FROM pro_webhooks WHERE user_id = ?");
                 $delWebhooks->execute([$userId]);
@@ -963,6 +965,27 @@ function cleanupExpiredAddressCooldowns() {
 }
 
 /**
+ * Webhook delivery records and short-lived sign-in records (retention_sweeps.php).
+ * Fail-open: a sweep that cannot run is skipped with a WARNING.
+ */
+function cleanupRetention() {
+    global $pdo;
+    $counts = [];
+    try {
+        $counts = retentionSweepWebhookDeliveries($pdo);
+    } catch (Throwable $e) {
+        logMessage('WARNING', 'Webhook delivery sweep skipped: ' . $e->getMessage());
+    }
+    $counts += retentionSweepSigninRecords($pdo, null, static function (string $name, Throwable $e): void {
+        logMessage('WARNING', 'Retention sweep skipped', ['sweep' => $name, 'error' => $e->getMessage()]);
+    });
+    if (array_sum($counts) > 0) {
+        logMessage('INFO', 'Retention sweeps completed', $counts);
+    }
+    return $counts;
+}
+
+/**
  * Hämta databasstatistik
  */
 function getDatabaseStats() {
@@ -1091,6 +1114,10 @@ function runCleanup($options = []) {
     if ($oauthResult !== false) {
         $results['oauth_cleaned'] = $oauthResult;
     }
+
+    // Webhook delivery records and sign-in records past their retention.
+    // After the account removals above, so their leftovers go in the same run.
+    $results['retention'] = cleanupRetention();
 
     // Optimera databas (om begärt)
     if (isset($options['optimize']) && $options['optimize']) {
