@@ -39,7 +39,7 @@ function tm_nav_active($name, $current) {
 $pendingChangeCount = 0;
 if (!empty($_SESSION['pro_user_id'] ?? null) && isset($pdo)) {
     try {
-        $pendingStmt = $pdo->prepare("SELECT COUNT(*) AS cnt FROM pending_profile_changes WHERE user_id = ? AND used = 0");
+        $pendingStmt = $pdo->prepare("SELECT COUNT(*) AS cnt FROM pending_profile_changes WHERE user_id = ? AND used = 0 AND action <> 'undo_update_email'");
         $pendingStmt->execute([$_SESSION['pro_user_id']]);
         $pendingRow = $pendingStmt->fetch(PDO::FETCH_ASSOC);
         $pendingChangeCount = (int)($pendingRow['cnt'] ?? 0);

@@ -297,6 +297,13 @@ $mcpDesktopConfig = '{
                                     <label class="form-label"><?php echo te('profile.account.email_label'); ?></label>
                                     <input type="email" class="form-control" id="proEmail" />
                                 </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="proCurrentPassword"><?php echo te('profile.account.current_password_label'); ?></label>
+                                    <div class="ms-password-field">
+                                        <input type="password" class="form-control" id="proCurrentPassword" autocomplete="current-password" />
+                                        <button type="button" class="ms-password-toggle" data-target="proCurrentPassword" aria-label="<?php echo te('profile.password.show'); ?>" aria-pressed="false"><i class="fas fa-eye" aria-hidden="true"></i></button>
+                                    </div>
+                                </div>
                                 <button type="button" id="saveProfileEmailBtn" class="btn btn-primary"><?php echo te('profile.account.email_save'); ?></button>
                             </div>
 
@@ -911,8 +918,10 @@ require __DIR__ . '/partials/i18n_js.php';
                 e.preventDefault();
                 var email = $('#proEmail').val();
                 profileAlert('info', msT('profile.account.email_saving', 'Saving email...'));
-                $.post('pro_profile.php', { action: 'update_email', email: email }, function(res){
+                var currentPassword = $('#proCurrentPassword').val();
+                $.post('pro_profile.php', { action: 'update_email', email: email, current_password: currentPassword }, function(res){
                     if (res && res.success) {
+                        $('#proCurrentPassword').val('');
                         profileAlert('success', res.message || msT('profile.account.email_sent', 'Verification email sent. Please check your inbox.'));
                     } else {
                         profileAlert('danger', res && res.error ? res.error : msT('profile.account.email_failed', 'Failed to save email'));

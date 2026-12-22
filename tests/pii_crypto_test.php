@@ -338,7 +338,7 @@ $changed = userRow($pdo, 'new@example.com');
 check('P5. a confirmed email change updates the plaintext', $changed !== null && (int) $changed['id'] === (int) $reg['id'], $out);
 check('P6. ... and the pair now describes the new address', pairMatches($changed, 'new@example.com', $encKey, $idxKey), json_encode($changed));
 
-$out = probeRequest($probe, $db, $log, $withKeys, pendingRequest($pdo, (int) $reg['id'], 'undo_update_email', ['old_email' => 'reg@example.com', 'new_email' => 'new@example.com'], 'undo_profile_change'));
+$out = probeRequest($probe, $db, $log, $withKeys, pendingRequest($pdo, (int) $reg['id'], 'undo_update_email', ['old_email_enc' => piiEmailEncrypt('reg@example.com', $encKey)], 'undo_profile_change'));
 $reverted = userRow($pdo, 'reg@example.com');
 check('P7. undo restores the old address and its pair', pairMatches($reverted, 'reg@example.com', $encKey, $idxKey), $out . json_encode($reverted));
 $allLog = (string) @file_get_contents($log);

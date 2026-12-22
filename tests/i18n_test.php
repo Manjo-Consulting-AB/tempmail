@@ -2025,9 +2025,9 @@ function proUserIsPro($id) { return true; }
 function isAdminUser($id) { return $GLOBALS['navState'] === 'admin'; }
 $navState = $state;
 $pdo = new PDO('sqlite::memory:');
-$pdo->exec('CREATE TABLE pending_profile_changes (user_id INT, used INT)');
+$pdo->exec('CREATE TABLE pending_profile_changes (user_id INT, used INT, action TEXT)');
 if ($state === 'pending') {
-    $pdo->exec('INSERT INTO pending_profile_changes VALUES (7,0),(7,0)');
+    $pdo->exec("INSERT INTO pending_profile_changes VALUES (7,0,'update_email'),(7,0,'set_password'),(7,0,'undo_update_email')");
 }
 i18nSetLocale($locale);
 ob_clean();
@@ -2557,7 +2557,13 @@ foreach ($mailKinds as $kind) {
     $svSubjectIsAscii = !preg_match('/[^\x00-\x7F]/', t($mailKey0 . '.subject', [], 'sv'));
     check("mail {$kind}: Swedish subject is encoded exactly when it is not ASCII", $svSubjectIsAscii !== (bool) preg_match('/^Subject: =\?UTF-8\?B\?/m', $svHeaders), $svHeaders);
     same("mail {$kind}: Swedish subject decodes to the catalog string", t($mailKey0 . '.subject', [], 'sv'), $mailSubject($svHeaders));
-    same("mail {$kind}: Swedish body is the catalog string", str_replace($tok, '<TOKEN>', rtrim(t($mailKey0 . '.body', $mailParams($kind, 'sv'), 'sv'))), rtrim($svBody));
+    $svExpected = rtrim(t($mailKey0 . '.body', $mailParams($kind, 'sv'), 'sv'));
+    if ($kind === 'email_changed') {
+        // The undo paragraph sits ahead of the sign-off.
+        $undoText = t('mail.email_changed.undo', ['link' => mailUrl($urlConfig, 'pro_auth.php?undo_profile_change=' . $tok, 'sv'), 'days' => 7], 'sv');
+        $svExpected = substr_replace($svExpected, "\n\n" . $undoText, (int) strrpos($svExpected, "\n\n"), 0);
+    }
+    same("mail {$kind}: Swedish body is the catalog string", str_replace($tok, '<TOKEN>', $svExpected), rtrim($svBody));
     check("mail {$kind}: Swedish body differs from English", t($mailKey0 . '.body', [], 'sv') !== t($mailKey0 . '.body', [], 'en'));
     check("mail {$kind}: Swedish headers keep From, charset and no raw non-ASCII", strpos($svHeaders, 'From: Mail Shield <noreply@manjo.me>') !== false && strpos($svHeaders, 'Content-Type: text/plain; charset=UTF-8') !== false && !preg_match('/[^\x00-\x7F]/', $svHeaders));
     if (isset($mailLinkPath[$kind])) {
@@ -3862,7 +3868,7 @@ function ms_pf_mail_cases(): array
             $pdo->prepare("INSERT INTO pro_user_totp (user_id, secret_enc, status) VALUES (?, ?, 'pending')")->execute([$ids['trial'], ms_pp_totp_secret_enc(MS_PF_TOTP_SECRET)]);
         })],
         'twofa_disabled' => [static fn(): array => ['action' => 'totp_disable'], ms_pp_with_security(static fn(PDO $pdo, array $ids) => ms_pp_totp_on($pdo, $ids['trial']))],
-        'confirm_email' => [static fn(): array => ['action' => 'update_email', 'email' => 'fresh@example.org'], null],
+        'confirm_email' => [static fn(): array => ['action' => 'update_email', 'email' => 'fresh@example.org', 'current_password' => 'probe-password'], static fn(PDO $pdo, array $ids) => ms_pp_password_on($pdo, $ids['trial'])],
         'confirm_password' => [static fn(): array => ['action' => 'set_password', 'password' => 'abcdefgh1', 'confirm' => 'abcdefgh1'], null],
         'confirm_delete' => [static fn(): array => ['action' => 'delete_account'], null],
         'resend_email' => [static fn(): array => ['action' => 'resend_pending_change', 'id' => '5'], $pending('update_email', json_encode(['new_email' => 'n@example.org']))],

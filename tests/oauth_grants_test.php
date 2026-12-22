@@ -793,14 +793,9 @@ check('D6. ... and revokes the account\'s grant', $liveRows($alice) === 0);
 check('D7. ... and none of anyone else\'s', $liveRows($bob) === 1);
 
 $seedGrant($alice);
-$out = $run($pending($alice, 'undo_update_email', ['old_email' => 'alice@example.com', 'new_email' => 'alice2@example.com'], 'undo_profile_change'));
+$out = $run($pending($alice, 'undo_update_email', ['old_email_enc' => piiEmailEncrypt('alice@example.com', $encKey)], 'undo_profile_change'));
 check('D8. an email-change undo goes through', strpos($out, 'Email change reverted') !== false, $out);
 check('D9. ... and revokes the account\'s grant', $liveRows($alice) === 0);
-
-$seedGrant($alice);
-$out = $run($pending($alice, 'undo_set_password', ['old_hash' => password_hash('correct-horse', PASSWORD_DEFAULT)], 'undo_profile_change'));
-check('D10. a password-change undo goes through', strpos($out, 'Password change reverted') !== false, $out);
-check('D11. ... and revokes the account\'s grant', $liveRows($alice) === 0);
 
 $seedGrant($alice);
 $out = $run($pending($alice, 'delete_account', [], 'confirm_profile_change'));

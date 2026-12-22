@@ -524,15 +524,9 @@ check('B7. ... and none of anyone else\'s', $liveTokens($bob) === 1);
 
 // The undo link for an email change.
 mcpTokenCreate($pdo, $alice, 'Alice app 3', 'read', null);
-$out = $run($pending($alice, 'undo_update_email', ['old_email' => 'alice@example.com', 'new_email' => 'alice2@example.com'], 'undo_profile_change'));
+$out = $run($pending($alice, 'undo_update_email', ['old_email_enc' => piiEmailEncrypt('alice@example.com', $encKey)], 'undo_profile_change'));
 check('B8. an email-change undo goes through', strpos($out, 'Email change reverted') !== false, $out);
 check('B9. ... and revokes every token of the account', $liveTokens($alice) === 0);
-
-// The undo link for a password change.
-mcpTokenCreate($pdo, $alice, 'Alice app 4', 'read', null);
-$out = $run($pending($alice, 'undo_set_password', ['old_hash' => password_hash('correct-horse', PASSWORD_DEFAULT)], 'undo_profile_change'));
-check('B10. a password-change undo goes through', strpos($out, 'Password change reverted') !== false, $out);
-check('B11. ... and revokes every token of the account', $liveTokens($alice) === 0);
 
 // Account deletion.
 mcpTokenCreate($pdo, $alice, 'Alice app 5', 'read', null);
@@ -733,7 +727,7 @@ $src = fn(string $file): string => (string) file_get_contents($repoRoot . '/' . 
 check('D1. config.php is untouched: mcp_tokens.php is loaded where it is used',
     strpos($src('config.php'), 'mcp_tokens.php') === false);
 check('D2. pro_auth.php loads mcp_tokens.php', strpos($src('pro_auth.php'), "require_once __DIR__ . '/mcp_tokens.php';") !== false);
-check('D3. pro_auth.php revokes on password change, email change, both undos and deletion', substr_count($src('pro_auth.php'), 'mcpTokensRevokeAllFor(') === 5);
+check('D3. pro_auth.php revokes on password change, email change, the email undo and deletion', substr_count($src('pro_auth.php'), 'mcpTokensRevokeAllFor(') === 4);
 check('D4. pro_profile.php loads mcp_tokens.php', strpos($src('pro_profile.php'), "require_once __DIR__ . '/mcp_tokens.php';") !== false);
 check('D5. abuse_admin.php revokes on suspension', strpos($src('abuse_admin.php'), 'mcpTokensRevokeAllFor(') !== false);
 check('D6. cron/cleanup.php revokes for a deleted inactive account', strpos($src('cron/cleanup.php'), 'mcpTokensRevokeAllFor(') !== false);

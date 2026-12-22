@@ -87,7 +87,7 @@ try {
 // Fetch pending profile changes for the logged-in user (unconfirmed)
 $pendingChanges = [];
 try {
-    $pstmt = $pdo->prepare("SELECT id, action, data, created_at, expires_at FROM pending_profile_changes WHERE user_id = ? AND used = 0 ORDER BY created_at DESC");
+    $pstmt = $pdo->prepare("SELECT id, action, data, created_at, expires_at FROM pending_profile_changes WHERE user_id = ? AND used = 0 AND action <> 'undo_update_email' ORDER BY created_at DESC");
     $pstmt->execute([$_SESSION['pro_user_id']]);
     $pendingChanges = $pstmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {

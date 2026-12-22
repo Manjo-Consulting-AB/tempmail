@@ -418,6 +418,85 @@ if (!function_exists('proRememberRevokeAllFor')) {
     }
 }
 
+/*
+ * A signed-in session is tied to the credentials it was opened with: the
+ * session keeps a fingerprint of the account's password hash and address, and
+ * proSessionEndIfSuspended() signs out a session whose fingerprint no longer
+ * matches. A password or email change therefore ends every other session.
+ * email_enc is included so that every write of the address counts, also one
+ * that restores an earlier address.
+ */
+if (!function_exists('proSessionFingerprint')) {
+    function proSessionFingerprint(int $userId, array $account): string
+    {
+        return hash('sha256', implode("\0", [
+            (string) $userId,
+            (string) ($account['password_hash'] ?? ''),
+            (string) ($account['email_hash'] ?? ''),
+            (string) ($account['email_enc'] ?? ''),
+        ]));
+    }
+}
+
+if (!function_exists('proSessionAccount')) {
+    /** The account's pro_users row, or null when there is none. Throws on a database error. */
+    function proSessionAccount(PDO $pdo, int $userId): ?array
+    {
+        // SELECT * so that a column a migration has not added yet is simply absent.
+        $stmt = $pdo->prepare('SELECT * FROM pro_users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+}
+
+if (!function_exists('proSessionMatches')) {
+    /** A session without a fingerprint (opened before there was one) takes the current one. */
+    function proSessionMatches(int $userId, array $account): bool
+    {
+        $current = proSessionFingerprint($userId, $account);
+        $held = $_SESSION['pro_session_fp'] ?? null;
+        if (!is_string($held) || $held === '') {
+            $_SESSION['pro_session_fp'] = $current;
+            return true;
+        }
+        return hash_equals($held, $current);
+    }
+}
+
+if (!function_exists('proSessionBind')) {
+    /**
+     * Tie this session to the account's credentials as they are now: at
+     * sign-in, and after this browser's own change of them. On a database
+     * error the fingerprint is dropped and taken on a later request.
+     */
+    function proSessionBind(PDO $pdo, int $userId): void
+    {
+        unset($_SESSION['pro_session_fp']);
+        try {
+            $account = proSessionAccount($pdo, $userId);
+            if ($account !== null) {
+                $_SESSION['pro_session_fp'] = proSessionFingerprint($userId, $account);
+            }
+        } catch (Throwable $e) {
+            if (function_exists('logMessage')) {
+                logMessage('WARNING', 'Session could not be bound to the account', ['user_id' => $userId, 'error' => $e->getMessage()]);
+            }
+        }
+    }
+}
+
+if (!function_exists('proSessionSignIn')) {
+    /** The only place that signs a session in. */
+    function proSessionSignIn(PDO $pdo, $userId, string $email, string $method): void
+    {
+        $_SESSION['pro_user_id'] = $userId;
+        $_SESSION['pro_user_email'] = $email;
+        $_SESSION['pro_login_method'] = $method;
+        proSessionBind($pdo, (int) $userId);
+    }
+}
+
 if (!function_exists('proRememberRestoreSession')) {
     /**
      * Re-establishes a signed-in session from the `ms_stay` cookie when the
@@ -463,9 +542,8 @@ if (!function_exists('proRememberRestoreSession')) {
 
             session_regenerate_id(true);
             unset($_SESSION['pending_2fa']);
-            $_SESSION['pro_user_id'] = $userId;
-            $_SESSION['pro_user_email'] = function_exists('proUserEmail') ? (string) (proUserEmail($pdo, $userId) ?? '') : '';
-            $_SESSION['pro_login_method'] = 'remember';
+            $email = function_exists('proUserEmail') ? (string) (proUserEmail($pdo, $userId) ?? '') : '';
+            proSessionSignIn($pdo, $userId, $email, 'remember');
 
             // Same bookkeeping as recordProUserLogin() in pro_auth.php (which is
             // not loaded here): a device kept signed in is an active account.

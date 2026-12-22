@@ -1515,16 +1515,34 @@ require_once __DIR__ . '/pro_remember.php';
  * session back when the PHP session is gone (the browser was closed, or the
  * session file was swept) — see pro_remember.php. The restore refuses a
  * suspended account itself; the check below still runs for every session.
+ *
+ * A session opened with a password or address the account no longer has is
+ * signed out the same way (proSessionMatches() in pro_remember.php). A
+ * database error leaves the session as it is.
  */
 function proSessionEndIfSuspended(): bool {
+    global $pdo;
     proRememberRestoreSession();
     $userId = (int)($_SESSION['pro_user_id'] ?? 0);
-    if ($userId <= 0 || !proUserIsSuspended($userId)) {
+    if ($userId <= 0) {
         return false;
     }
-    unset($_SESSION['pro_user_id'], $_SESSION['pro_user_email'], $_SESSION['pro_login_method'], $_SESSION['pending_2fa']);
+    try {
+        $account = proSessionAccount($pdo, $userId);
+    } catch (Throwable $e) {
+        logMessage('WARNING', 'Session check lookup failed', ['user_id' => $userId, 'error' => $e->getMessage()]);
+        return false;
+    }
+    if ($account === null) {
+        return false;
+    }
+    $suspended = isset($account['suspended_at']);
+    if (!$suspended && proSessionMatches($userId, $account)) {
+        return false;
+    }
+    unset($_SESSION['pro_user_id'], $_SESSION['pro_user_email'], $_SESSION['pro_login_method'], $_SESSION['pro_session_fp'], $_SESSION['pending_2fa']);
     proRememberForgetCurrent();
-    logMessage('INFO', 'Session of a suspended account signed out', ['user_id' => $userId]);
+    logMessage('INFO', $suspended ? 'Session of a suspended account signed out' : 'Session signed out after an account change', ['user_id' => $userId]);
     return true;
 }
 
