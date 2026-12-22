@@ -1823,8 +1823,8 @@ try {
                             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
                             curl_setopt($ch, CURLOPT_TIMEOUT, 5);
                             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
-                            curl_setopt($ch, CURLOPT_RESOLVE, [$dispatchTarget['host'] . ':' . $dispatchTarget['port'] . ':' . $dispatchTarget['ip']]);
-                            $respBody = curl_exec($ch);
+                            curl_setopt($ch, CURLOPT_RESOLVE, outboundResolveList($dispatchTarget));
+                            $respBody = outboundCurlExec($ch);
                             $err = curl_error($ch);
                             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE) ?: 0;
                             curl_close($ch);
