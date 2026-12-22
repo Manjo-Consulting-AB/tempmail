@@ -34,6 +34,13 @@ if (php_sapi_name() !== 'cli') {
     }
 }
 
+/**
+ * Days after pro_expires_at before an account's Pro settings are cleared, so a
+ * renewal that is processed late leaves them as they were. Pro access itself
+ * ends at pro_expires_at (proUserIsPro()).
+ */
+const PRO_DOWNGRADE_MARGIN_DAYS = 3;
+
 logMessage('DEBUG', 'Starting cleanup process');
 
 /**
@@ -347,7 +354,9 @@ function cleanupExpiredOauth() {
  *
  * Se documentaion/ACCOUNT_TIERS.md §6.1 för bakgrund/beslut.
  *
- * Steg 1 (degradering, körs direkt vid pro_expires_at < NOW()):
+ * Steg 1 (degradering, när pro_expires_at passerat med mer än
+ * PRO_DOWNGRADE_MARGIN_DAYS dagar - Pro-åtkomsten upphör redan vid
+ * pro_expires_at via proUserIsPro()):
  *   account_type='regular', digest_enabled=0, address_ttl_days=1,
  *   feed_token=NULL (och sedan #315: feed_token_hash/feed_token_enc=NULL
  *   också, se feed_token.php), och pro_webhooks pausas (filter_mode='paused')
@@ -385,11 +394,12 @@ function cleanupExpiredProUsers() {
     try {
         $processed = 0;
 
-        // --- Steg 1: degradera Pro-konton vars pro_expires_at har passerat ---
+        // --- Steg 1: degradera Pro-konton vars pro_expires_at passerat med mer än
+        // PRO_DOWNGRADE_MARGIN_DAYS dagar ---
         // Scopas till account_type = 'pro' för idempotens: så fort ett konto
         // degraderats till 'regular' plockas det inte upp av den här frågan igen.
-        $stmt = $pdo->prepare("SELECT id, pro_expires_at FROM pro_users WHERE account_type = 'pro' AND pro_expires_at IS NOT NULL AND pro_expires_at < NOW()");
-        $stmt->execute();
+        $stmt = $pdo->prepare("SELECT id, pro_expires_at FROM pro_users WHERE account_type = 'pro' AND pro_expires_at IS NOT NULL AND pro_expires_at < ?");
+        $stmt->execute([date('Y-m-d H:i:s', time() - PRO_DOWNGRADE_MARGIN_DAYS * 86400)]);
         $expired = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         logMessage('DEBUG', 'cleanupExpiredProUsers: found ' . count($expired) . ' pro users to degrade');
@@ -581,30 +591,27 @@ function sendInactivityWarningEmail($email, $userId = null) {
  *
  * Se documentaion/ACCOUNT_TIERS.md §6.2 för bakgrund/beslut.
  *
- * Underlag för inaktivitet: COALESCE(last_login_at, created_at) - ett konto
- * som aldrig loggat in räknas från när det skapades.
+ * Underlag för inaktivitet: det senaste av COALESCE(last_login_at, created_at)
+ * och pro_expires_at - tid med Pro räknas inte som inaktivitet.
  *
- * Steg 1 (varning, inaktiv >= REGULAR_INACTIVITY_WARN_DAYS men fortfarande
- * under REGULAR_INACTIVITY_DAYS, och inactivity_warned_at IS NULL): skicka
- * varningsmail och sätt inactivity_warned_at = NOW(). Den övre gränsen
- * (< REGULAR_INACTIVITY_DAYS) finns för att undvika att ett konto både
- * varnas och raderas i samma körning (t.ex. om cronen legat nere länge) -
- * ett varningsmail strax innan kontot ändå raderas fyller ingen funktion.
- * Misslyckat mailutskick sätter INTE inactivity_warned_at - annars skulle
- * kontot kunna raderas senare utan att någon varning någonsin gått fram.
+ * Steg 1 (varning, inaktiv >= REGULAR_INACTIVITY_WARN_DAYS): skicka
+ * varningsmail och sätt inactivity_warned_at, endast när mail() tagit emot
+ * brevet. Även ett konto som redan passerat REGULAR_INACTIVITY_DAYS varnas
+ * först. En varning äldre än inaktivitetsperiodens början räknas inte, och
+ * skickas om.
  *
- * Steg 2 (radering, inaktiv >= REGULAR_INACTIVITY_DAYS): radera kontots
- * samtliga adresser (personliga OCH icke-personliga - till skillnad från
- * cleanupExpiredProUsers() som bara rör personliga adresser), deras mail,
- * bilagor och DirectAdmin-forwarders (samma mönster som
- * cleanupExpiredProUsers(), rad 353-396), samt kringliggande rader utan
+ * Steg 2 (radering, inaktiv >= REGULAR_INACTIVITY_DAYS OCH varningen minst
+ * REGULAR_INACTIVITY_DAYS - REGULAR_INACTIVITY_WARN_DAYS dagar gammal): radera
+ * kontots samtliga adresser (personliga OCH icke-personliga - till skillnad
+ * från cleanupExpiredProUsers() som bara rör personliga adresser), deras mail,
+ * bilagor och DirectAdmin-forwarders, samt kringliggande rader utan
  * FK-cascade (se kommentar vid raderingskoden nedan) och slutligen
- * pro_users-raden.
- *
- * Konton med account_type = 'pro' rörs ALDRIG, oavsett hur inaktiva de är -
+ * pro_users-raden. Ett konto med en Paddle-prenumeration som inte är avslutad
+ * raderas aldrig.
+ * * Konton med account_type = 'pro' rörs ALDRIG, oavsett hur inaktiva de är -
  * frågorna nedan scopas alltid till account_type = 'regular'.
  *
- * Bakåtkompatibilitet: saknas account_type, last_login_at eller
+ * Bakåtkompatibilitet: saknas account_type, last_login_at, pro_expires_at eller
  * inactivity_warned_at i schemat görs ingenting alls (varken varning eller
  * radering) - en raderingsrutin får aldrig köra på ofullständiga antaganden.
  * Migreringen (migrate_account_types.php) lägger till alla tre kolumnerna
@@ -621,8 +628,9 @@ function cleanupInactiveRegularAccounts() {
         !tableHasColumn('pro_users', 'account_type')
         || !tableHasColumn('pro_users', 'last_login_at')
         || !tableHasColumn('pro_users', 'inactivity_warned_at')
+        || !tableHasColumn('pro_users', 'pro_expires_at')
     ) {
-        logMessage('WARNING', 'cleanupInactiveRegularAccounts: pro_users saknar account_type/last_login_at/inactivity_warned_at, hoppar över (migrationen är inte körd)');
+        logMessage('WARNING', 'cleanupInactiveRegularAccounts: pro_users saknar account_type/last_login_at/inactivity_warned_at/pro_expires_at, hoppar över (migrationen är inte körd)');
         return 0;
     }
 
@@ -641,15 +649,19 @@ function cleanupInactiveRegularAccounts() {
         $processed = 0;
 
         // --- Steg 1: varna inaktiva Regular-konton ---
+        $now = time();
+        $warnCutoff = date('Y-m-d H:i:s', $now - $warnDays * 86400);
         $wstmt = $pdo->prepare(
             "SELECT id, email_enc FROM pro_users " .
-            "WHERE account_type = 'regular' AND inactivity_warned_at IS NULL " .
-            "AND COALESCE(last_login_at, created_at) <= DATE_SUB(NOW(), INTERVAL ? DAY) " .
-            "AND COALESCE(last_login_at, created_at) > DATE_SUB(NOW(), INTERVAL ? DAY)"
+            "WHERE account_type = 'regular' " .
+            "AND COALESCE(last_login_at, created_at) <= ? " .
+            "AND (pro_expires_at IS NULL OR pro_expires_at <= ?) " .
+            "AND (inactivity_warned_at IS NULL " .
+            "OR inactivity_warned_at < COALESCE(last_login_at, created_at) " .
+            "OR (pro_expires_at IS NOT NULL AND inactivity_warned_at < pro_expires_at))"
         );
-        $wstmt->execute([$warnDays, $deleteDays]);
+        $wstmt->execute([$warnCutoff, $warnCutoff]);
         $toWarn = $wstmt->fetchAll(PDO::FETCH_ASSOC);
-
         logMessage('DEBUG', 'cleanupInactiveRegularAccounts: found ' . count($toWarn) . ' regular users to warn');
 
         foreach ($toWarn as $u) {
@@ -665,8 +677,8 @@ function cleanupInactiveRegularAccounts() {
 
             $sent = sendInactivityWarningEmail($email, $userId);
             if ($sent) {
-                $uup = $pdo->prepare("UPDATE pro_users SET inactivity_warned_at = NOW() WHERE id = ?");
-                $uup->execute([$userId]);
+                $uup = $pdo->prepare("UPDATE pro_users SET inactivity_warned_at = ? WHERE id = ?");
+                $uup->execute([date('Y-m-d H:i:s', $now), $userId]);
                 logMessage('INFO', 'Inactive regular account warned', ['user_id' => $userId]);
                 $processed++;
             } else {
@@ -677,14 +689,31 @@ function cleanupInactiveRegularAccounts() {
         }
 
         // --- Steg 2: radera Regular-konton som varit inaktiva tillräckligt länge ---
+        // Utan Paddle-tabellen går det inte att utesluta en löpande
+        // prenumeration, så då raderas ingenting.
+        if (!tableHasColumn('paddle_subscriptions', 'pro_user_id')) {
+            logMessage('WARNING', 'cleanupInactiveRegularAccounts: paddle_subscriptions saknas, inga konton raderas');
+            return $processed;
+        }
+        // En prenumeration räknas även när den bara går att koppla via
+        // Paddle-kundens adress.
+        $byCustomer = tableHasColumn('paddle_customers', 'email_hash')
+            ? " OR ps.customer_id IN (SELECT pc.customer_id FROM paddle_customers pc WHERE pc.email_hash = pro_users.email_hash)"
+            : '';
+        $deleteCutoff = date('Y-m-d H:i:s', $now - $deleteDays * 86400);
+        $noticeCutoff = date('Y-m-d H:i:s', $now - ($deleteDays - $warnDays) * 86400);
         $dstmt = $pdo->prepare(
             "SELECT id FROM pro_users " .
             "WHERE account_type = 'regular' " .
-            "AND COALESCE(last_login_at, created_at) <= DATE_SUB(NOW(), INTERVAL ? DAY)"
+            "AND COALESCE(last_login_at, created_at) <= ? " .
+            "AND (pro_expires_at IS NULL OR pro_expires_at <= ?) " .
+            "AND inactivity_warned_at IS NOT NULL AND inactivity_warned_at <= ? " .
+            "AND inactivity_warned_at >= COALESCE(last_login_at, created_at) " .
+            "AND (pro_expires_at IS NULL OR inactivity_warned_at >= pro_expires_at) " .
+            "AND NOT EXISTS (SELECT 1 FROM paddle_subscriptions ps WHERE ps.status <> 'canceled' AND (ps.pro_user_id = pro_users.id{$byCustomer}))"
         );
-        $dstmt->execute([$deleteDays]);
+        $dstmt->execute([$deleteCutoff, $deleteCutoff, $noticeCutoff]);
         $toDelete = $dstmt->fetchAll(PDO::FETCH_ASSOC);
-
         logMessage('DEBUG', 'cleanupInactiveRegularAccounts: found ' . count($toDelete) . ' regular users to delete');
 
         foreach ($toDelete as $u) {

@@ -210,6 +210,20 @@ ms_test_same('1o. a temporary address keeps its own expiry', $msFreeExpiry, $msR
 ms_test_same('1p. temp_email_id is still the address row', $msFreeAddress, (int) ($msRow['temp_email_id'] ?? 0));
 ms_test_same('1q. emails_processed counts every stored email', 3, ms_test_stat($pdo, 'emails_processed'));
 
+// Pro has ended but the account's longer window is still stored: the mail gets
+// the one-day window of an account without Pro.
+$msLapsedUser = ms_test_seed_user($pdo, 'lapsed@example.com', 'pro');
+ms_test_set_ttl($pdo, $msLapsedUser, 7);
+$pdo->prepare('UPDATE pro_users SET pro_expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $msLapsedUser]);
+$msLapsedAddress = ms_test_seed_address($pdo, 'lapsed0001', ['pro_user_id' => $msLapsedUser, 'is_personal' => 1]);
+$msRow = $msRowOf($msStore([
+    'toAddress' => $msAddress('lapsed0001'),
+    'receivedAt' => $msReceived,
+    'tempEmailId' => $msLapsedAddress,
+    'proUserId' => $msLapsedUser,
+]));
+ms_test_same('1q2. a stored address_ttl_days above one day does not apply once Pro has ended', '2026-09-21 12:00:00', $msRow['expires_at'] ?? null);
+
 // The Message-ID (#229): the adapter hands it over as it arrived and the service
 // normalizes it before it reaches the row. One row per case, so a stored NULL
 // and a stored value are told apart by the column itself.
@@ -1035,7 +1049,7 @@ ms_test_seed_address($pdo, 'hold0005', ['pro_user_id' => $msHoldRegularUser, 'is
 $msHoldInsert->execute([$msHoldRegularUser, $msHoldAt($msHoldNow), $msHoldAt($msHoldNow->modify('+30 days')), null]);
 
 [, $msHoldStored] = $msHoldStore('hold0005', $msHoldReceived);
-ms_test_same('7c6. a lapsed owner keeps the plain window despite the hold row', 3, $msHoldWindow($msHoldStored));
+ms_test_same('7c6. a lapsed owner gets the one-day window of an account without Pro, hold row or not', 1, $msHoldWindow($msHoldStored));
 
 // The table absent (`migrate_retention_holds.php` has not run): the hold lookup
 // fails open, so the message is stored with the normal TTL exactly as before.
