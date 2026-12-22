@@ -1067,6 +1067,7 @@ return [
     'profile.agent.rotate_confirm' => 'Rotate client signing keys now?',
     'profile.agent.rotating' => 'Rotating signing keys...',
     'profile.agent.rotated' => 'Signing keys rotated',
+    'profile.agent.rotated_partial' => 'Signing keys rotated, but at least one client agent could not be updated. Download agent.php again on the Client Agent page and replace the copy on that server.',
     'profile.agent.rotate_failed' => 'Failed to rotate signing keys',
     'profile.agent.error_rotate' => 'Could not rotate keys',
     'profile.delete.desc_permanent' => 'Permanently delete your account and all associated Pro settings. This cannot be undone.',

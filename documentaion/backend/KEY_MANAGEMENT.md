@@ -1,5 +1,11 @@
 # KEY_MANAGEMENT.md - RSA-Nyckelgenerering & Lagring
 
+## Nuvarande implementation (gäller före exemplen nedan)
+
+Ett RSA-2048-nyckelpar per Pro-konto (`pro_users.agent_signing_*`), privata nyckeln krypterad med KEK. Publika nyckeln bäddas in i `agent.php` vid nedladdning. Vid rotation (knappen eller `cron/rotate_signing_keys.php`) får varje konfigurerad agent först den nya publika nyckeln i ett anrop signerat med den gamla privata. Cron behåller den gamla nyckeln om inte minst en agent tog emot den nya; knappen roterar ändå och rapporterar vilka som måste laddas ner på nytt. Avsnittet "Nyckelrotation" nedan beskriver inte längre hur det fungerar.
+
+---
+
 ## Syfte
 
 Varje script_id (= varje mailkonto en användare kopplar) ska ha sitt **eget unika RSA-4096-keypair**. Detta isolerar risken: om en nyckel någonsin läcker påverkas bara ett script, inte alla användares konton.

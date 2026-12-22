@@ -22,7 +22,9 @@ You need:
 
 ## Step 1: Upload one file
 
-Upload this file to your server:
+Download both files from the Client Agent page while signed in (`agent.php` carries your verification key, so a copy from anywhere else will not accept syncs). Your server must serve `agent.php` over HTTPS with a valid certificate to receive syncs.
+
+Upload these files to your server:
 
 - `agent.php`
 - `install.php`

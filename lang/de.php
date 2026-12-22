@@ -1064,6 +1064,7 @@ return [
     'profile.agent.rotate_confirm' => 'Client-Signierschlüssel jetzt erneuern?',
     'profile.agent.rotating' => 'Signierschlüssel werden erneuert ...',
     'profile.agent.rotated' => 'Signierschlüssel erneuert',
+    'profile.agent.rotated_partial' => 'Signierschlüssel erneuert, aber mindestens ein Client-Agent konnte nicht aktualisiert werden. Laden Sie agent.php auf der Seite Client Agent erneut herunter und ersetzen Sie die Kopie auf diesem Server.',
     'profile.agent.rotate_failed' => 'Signierschlüssel konnten nicht erneuert werden',
     'profile.agent.error_rotate' => 'Schlüssel konnten nicht erneuert werden',
     'profile.delete.desc_permanent' => 'Lösche dein Konto und alle zugehörigen Pro-Einstellungen dauerhaft. Dies kann nicht rückgängig gemacht werden.',

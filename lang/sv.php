@@ -1063,6 +1063,7 @@ return [
     'profile.agent.rotate_confirm' => 'Rotera klientens signeringsnycklar nu?',
     'profile.agent.rotating' => 'Roterar signeringsnycklarna...',
     'profile.agent.rotated' => 'Signeringsnycklarna är roterade',
+    'profile.agent.rotated_partial' => 'Signeringsnycklarna är roterade, men minst en klientagent kunde inte uppdateras. Ladda ner agent.php igen på sidan Client Agent och ersätt kopian på den servern.',
     'profile.agent.rotate_failed' => 'Det gick inte att rotera signeringsnycklarna',
     'profile.agent.error_rotate' => 'Det gick inte att rotera nycklarna',
     'profile.delete.desc_permanent' => 'Radera ditt konto och alla tillhörande Pro-inställningar permanent. Det går inte att ångra.',

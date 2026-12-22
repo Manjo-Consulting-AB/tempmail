@@ -482,7 +482,7 @@ try {
                 }
 
                 logMessage('INFO', 'Rotated client signing keys', ['user_id' => $userId, 'key_id' => $keys['key_id'] ?? null]);
-                send_json(['success' => true, 'message' => t('profile.agent.rotated'), 'key_id' => $keys['key_id'] ?? null]);
+                send_json(['success' => true, 'message' => t(empty($keys['agents_failed']) ? 'profile.agent.rotated' : 'profile.agent.rotated_partial'), 'key_id' => $keys['key_id'] ?? null]);
             } catch (Exception $e) {
                 logMessage('ERROR', 'Failed rotating client signing keys', ['error' => $e->getMessage(), 'user_id' => $userId]);
                 send_json(['success' => false, 'error' => t('profile.agent.error_rotate')]);
@@ -1133,13 +1133,15 @@ try {
                                 }
                             }
 
-                            // Update expires_at to created_at + ttl days
-                            $uStmt = $pdo->prepare("UPDATE temp_emails SET expires_at = DATE_ADD(created_at, INTERVAL ? DAY) WHERE $col = ?");
-                            $uStmt->execute([$ttl, $unique]);
+                            // Update expires_at to created_at + ttl days. Only the caller's own
+                            // Timed address takes the account lifetime; any other value
+                            // matches no row and gets the same answer.
+                            $uStmt = $pdo->prepare("UPDATE temp_emails SET expires_at = DATE_ADD(created_at, INTERVAL ? DAY) WHERE $col = ? AND pro_user_id = ? AND is_personal = 0");
+                            $uStmt->execute([$ttl, $unique, $userId]);
                             if ($uStmt->rowCount() > 0) {
                                 // Fetch the new expires_at to return to client
-                                $s = $pdo->prepare("SELECT expires_at FROM temp_emails WHERE $col = ? LIMIT 1");
-                                $s->execute([$unique]);
+                                $s = $pdo->prepare("SELECT expires_at FROM temp_emails WHERE $col = ? AND pro_user_id = ? AND is_personal = 0 LIMIT 1");
+                                $s->execute([$unique, $userId]);
                                 $r = $s->fetch(PDO::FETCH_ASSOC);
                                 if ($r && isset($r['expires_at'])) {
                                     $updatedExpires = $r['expires_at'];
@@ -1821,8 +1823,8 @@ try {
                             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
                             curl_setopt($ch, CURLOPT_TIMEOUT, 5);
                             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
-                            curl_setopt($ch, CURLOPT_RESOLVE, [$dispatchTarget['host'] . ':' . $dispatchTarget['port'] . ':' . $dispatchTarget['ip']]);
-                            $respBody = curl_exec($ch);
+                            curl_setopt($ch, CURLOPT_RESOLVE, outboundResolveList($dispatchTarget));
+                            $respBody = outboundCurlExec($ch);
                             $err = curl_error($ch);
                             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE) ?: 0;
                             curl_close($ch);

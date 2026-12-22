@@ -1063,6 +1063,7 @@ return [
     'profile.agent.rotate_confirm' => '¿Rotar ahora las claves de firma del cliente?',
     'profile.agent.rotating' => 'Rotando claves de firma...',
     'profile.agent.rotated' => 'Claves de firma rotadas',
+    'profile.agent.rotated_partial' => 'Claves de firma rotadas, pero al menos un agente cliente no se pudo actualizar. Vuelve a descargar agent.php en la página Client Agent y sustituye la copia de ese servidor.',
     'profile.agent.rotate_failed' => 'No se pudieron rotar las claves de firma',
     'profile.agent.error_rotate' => 'No se pudieron rotar las claves',
     'profile.delete.desc_permanent' => 'Elimina de forma permanente tu cuenta y todos sus ajustes Pro asociados. No se puede deshacer.',

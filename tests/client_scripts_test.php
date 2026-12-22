@@ -68,7 +68,7 @@ register_shutdown_function(static function () use ($probe): void {
     rrmdir($probe);
 });
 
-foreach (['client/backend/bootstrap.php', 'client/backend/api.php', 'client/agent/bootstrap.php'] as $file) {
+foreach (['client/backend/bootstrap.php', 'client/backend/api.php', 'client/agent/bootstrap.php', 'ip_utils.php'] as $file) {
     copy($repo . '/' . $file, $probe . '/' . $file);
 }
 $dbPath = $probe . '/test.sqlite';

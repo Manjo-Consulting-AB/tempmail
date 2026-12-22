@@ -70,20 +70,6 @@ define('TEMPMAIL_PIPE_INTAKE', true);
 define('TEMPMAIL_APP', true);
 require_once __DIR__ . '/config.php';
 
-// MailParser::parseRawMessage() needs ZBateson\MailMimeParser, which only
-// exists via Composer's autoloader, and nothing else in this script's require
-// chain loads it. Confirmed live in #35: without this require,
-// class_exists() inside parseRawMessage() silently returns the empty-stub
-// result (from/subject/body_text/body_html all null), so the pipe delivered
-// successfully but every field except to_address/received_at was blank.
-// Same pattern already used by pro_feed.php / TwoFactorAuth.php.
-$vendorAutoload = __DIR__ . '/vendor/autoload.php';
-if (file_exists($vendorAutoload)) {
-    require_once $vendorAutoload;
-}
-
-require_once __DIR__ . '/MailParser.php';
-
 // This script only makes sense invoked as a subprocess of the mail pipe
 // forwarder. Refuse to run over HTTP so an arbitrary POST body can't be fed
 // in as forged "incoming mail" against any address of the attacker's choice.
@@ -244,6 +230,38 @@ if (strtotime((string)$tempEmail['expires_at']) < time()) {
     parseReject('Recipient address has expired', ['local_part' => $localPart, 'expires_at' => $tempEmail['expires_at']]);
 }
 
+// --- 3a. The MIME parser must be usable --------------------------------------
+//
+// MailParser needs ZBateson\MailMimeParser, which only exists via Composer's
+// autoloader. Without a working library nothing can be read from any message,
+// so the delivery is deferred (exit 75) until the install is whole. Checked
+// before the abuse guard, so Exim's retries are not counted as new mail.
+// A missing file inside vendor/ is a fatal error no catch sees, hence the
+// shutdown function: it turns that into the same deferral instead of a bounce.
+
+$parserLoading = true;
+register_shutdown_function(static function () use (&$parserLoading): void {
+    if ($parserLoading) {
+        parseFail('MIME parser library failed to load');
+    }
+});
+
+try {
+    $vendorAutoload = __DIR__ . '/vendor/autoload.php';
+    if (file_exists($vendorAutoload)) {
+        require_once $vendorAutoload;
+    }
+    require_once __DIR__ . '/MailParser.php';
+    $libraryError = MailParser::libraryError();
+} catch (Throwable $e) {
+    $libraryError = get_class($e);
+}
+$parserLoading = false;
+
+if ($libraryError !== null) {
+    parseFail('MIME parser library unavailable', ['error' => $libraryError]);
+}
+
 // --- 3b. Abuse guard (abuse_guard.php, documentaion/ABUSE_PROTECTION.md) -----
 //
 // Every message to a known address is counted, the oversize ones included.
@@ -331,6 +349,26 @@ try {
 } catch (Throwable $e) {
     parseFail('MailParser threw while parsing message', ['error' => $e->getMessage(), 'to' => $toAddress]);
     exit(75); // unreachable
+}
+
+// The library works (step 3a) but failed on this message. Deferring would retry
+// it forever and bouncing would lose it, so it is stored once with what can be
+// read without the library, the body as plain text only.
+if ($parsed['parse_error'] !== null || $parsed['failed_parts'] > 0) {
+    logMessage('WARNING', 'parse.php: message could not be fully parsed', [
+        'local_part' => $localPart,
+        'error' => $parsed['parse_error'],
+        'failed_parts' => $parsed['failed_parts'],
+    ]);
+}
+if ($parsed['parse_error'] !== null) {
+    $recovered = MailParser::recoverWithoutLibrary($raw);
+    foreach (['from', 'subject', 'message_id'] as $field) {
+        $parsed[$field] ??= $recovered[$field];
+    }
+    if ($parsed['body_text'] === null && $parsed['body_html'] === null) {
+        $parsed['body_text'] = $recovered['body_text'];
+    }
 }
 
 $fromAddress = $parsed['from'] ?? '';

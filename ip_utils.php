@@ -317,3 +317,127 @@ if (!function_exists('patternsWarrantingIpFlag')) {
         return array_values(array_diff($patterns, ['base64_payload']));
     }
 }
+
+if (!function_exists('ipIsGloballyReachable')) {
+    /**
+     * Whether $ip is an ordinary, globally reachable unicast address: the one
+     * rule for where the server may send an outbound request to a user-given
+     * host (webhooks and client agents).
+     *
+     * IPv4: everything outside the IANA special-purpose blocks and multicast.
+     * IPv6: only global unicast (2000::/3) outside the special-purpose blocks
+     * inside it, so mapped, compatible, NAT64, link-local, unique-local and
+     * multicast addresses are outside by construction, and 6to4 and Teredo
+     * (which carry an IPv4 address) are listed.
+     */
+    function ipIsGloballyReachable(string $ip): bool {
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (strpos($ip, ':') === false) {
+            return !ipInAnyRange($ip, [
+                '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8',
+                '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
+                '192.31.196.0/24', '192.52.193.0/24', '192.88.99.0/24',
+                '192.168.0.0/16', '192.175.48.0/24', '198.18.0.0/15',
+                '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
+            ]);
+        }
+        return ipMatchesCidr($ip, '2000::/3') && !ipInAnyRange($ip, [
+            '2001::/23',          // IETF protocol assignments, Teredo included
+            '2001:db8::/32',      // documentation
+            '2002::/16',          // 6to4
+            '2620:4f:8000::/48',  // AS112
+            '3fff::/20',          // documentation
+        ]);
+    }
+}
+
+if (!function_exists('outboundUrlTarget')) {
+    /**
+     * The host and port of an http(s) URL, for resolving and pinning. Null for
+     * anything cURL could read differently from parse_url(), since the pin is
+     * matched against cURL's reading. An IPv6 literal loses its brackets.
+     *
+     * @return array{host: string, port: int}|null
+     */
+    function outboundUrlTarget(string $url): ?array {
+        if (preg_match('/[\x00-\x20\x7f\\\\]/', $url)) {
+            return null;
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts) || empty($parts['host'])) {
+            return null;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+        $host = strtolower((string) $parts['host']);
+        if (preg_match('/^\[([0-9a-f:.]+)\]$/', $host, $m)) {
+            if (filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+                return null;
+            }
+            $host = $m[1];
+        } elseif (!preg_match('/^[a-z0-9._-]+$/', $host)) {
+            return null;
+        } elseif (filter_var($host, FILTER_VALIDATE_IP) === false
+            && preg_match('/(^|\.)(0x[0-9a-f]*|[0-9]+)\.?$/', $host)) {
+            // cURL reads other numeric spellings as an IPv4 address and would
+            // not use the pin; only the ordinary dotted form is accepted.
+            return null;
+        }
+        return ['host' => $host, 'port' => (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80))];
+    }
+}
+
+if (!function_exists('outboundResolveList')) {
+    /**
+     * CURLOPT_RESOLVE value pinning a checked target. An IP literal needs no
+     * entry: cURL connects to the address written in the URL.
+     *
+     * @param array{host: string, port: int, ip: string} $target
+     * @return string[]
+     */
+    function outboundResolveList(array $target): array {
+        if (filter_var($target['host'], FILTER_VALIDATE_IP) !== false) {
+            return [];
+        }
+        return [$target['host'] . ':' . $target['port'] . ':' . $target['ip']];
+    }
+}
+
+if (!defined('OUTBOUND_RESPONSE_MAX_BYTES')) {
+    // 64 KB less one byte: what a MySQL TEXT column holds.
+    define('OUTBOUND_RESPONSE_MAX_BYTES', 65535);
+}
+
+if (!function_exists('outboundCurlExec')) {
+    /**
+     * curl_exec() that reads at most OUTBOUND_RESPONSE_MAX_BYTES of the
+     * response body. Returns the body, as valid UTF-8, or false when the
+     * transfer failed. Stopping at the limit is not a failure.
+     *
+     * @param \CurlHandle $ch
+     * @return string|false
+     */
+    function outboundCurlExec($ch) {
+        $body = '';
+        $cut = false;
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($handle, string $chunk) use (&$body, &$cut): int {
+            $room = OUTBOUND_RESPONSE_MAX_BYTES - strlen($body);
+            if (strlen($chunk) > $room) {
+                $body .= substr($chunk, 0, $room);
+                $cut = true;
+                return 0;
+            }
+            $body .= $chunk;
+            return strlen($chunk);
+        });
+        if (curl_exec($ch) === false && !$cut) {
+            return false;
+        }
+        // A split or non-UTF-8 byte becomes "?", never longer than the input.
+        return function_exists('mb_scrub') ? mb_scrub($body, 'UTF-8') : $body;
+    }
+}
