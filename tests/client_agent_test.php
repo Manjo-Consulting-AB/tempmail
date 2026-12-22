@@ -262,6 +262,7 @@ $probe = $base . '/backend';
 mkdir($probe . '/client/backend', 0700, true);
 mkdir($probe . '/client/agent', 0700, true);
 copy($repo . '/client/backend/bootstrap.php', $probe . '/client/backend/bootstrap.php');
+copy($repo . '/ip_utils.php', $probe . '/ip_utils.php');
 file_put_contents($probe . '/config.php', <<<'PHP'
 <?php
 $pdo = new PDO('sqlite::memory:');
