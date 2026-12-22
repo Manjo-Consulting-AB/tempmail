@@ -1694,7 +1694,7 @@ foreach ($legalVariants as $name => [$referral, $trial]) {
     check("legal sv privacy {$name}: the /sv/ canonical", strpos($raw, '<link rel="canonical" href="https://example.test/sv/privacy.php">') !== false);
     check("legal sv privacy {$name}: hreflang en, sv and x-default", strpos($raw, 'hreflang="en" href="https://example.test/privacy.php"') !== false && strpos($raw, 'hreflang="sv" href="https://example.test/sv/privacy.php"') !== false && strpos($raw, 'hreflang="x-default"') !== false);
     check("legal sv privacy {$name}: no raw catalog key", !preg_match('/\blegal\.(?:shell|fact)\./', $raw));
-    check("legal sv privacy {$name}: the shell is Swedish", strpos($raw, 'Gäller från 11 oktober 2026') !== false && strpos($raw, 'På den här sidan') !== false && strpos($raw, 'Effective') === false && strpos($raw, 'On this page') === false);
+    check("legal sv privacy {$name}: the shell is Swedish", strpos($raw, 'Gäller från 22 december 2026') !== false && strpos($raw, 'På den här sidan') !== false && strpos($raw, 'Effective') === false && strpos($raw, 'On this page') === false);
     check("legal sv privacy {$name}: every section id is on the page", (function () use ($raw, $privSv) {
         foreach ($privSv['sections'] as $s) {
             if (strpos($raw, 'id="' . $s['id'] . '"') === false) {
@@ -1752,7 +1752,7 @@ foreach ($legalVariants as $name => [$referral, $trial]) {
     check("legal sv terms {$name}: the /sv/ canonical", strpos($raw, '<link rel="canonical" href="https://example.test/sv/terms.php">') !== false);
     check("legal sv terms {$name}: hreflang en, sv and x-default", strpos($raw, 'hreflang="en" href="https://example.test/terms.php"') !== false && strpos($raw, 'hreflang="sv" href="https://example.test/sv/terms.php"') !== false && strpos($raw, 'hreflang="x-default"') !== false);
     check("legal sv terms {$name}: no raw catalog key", !preg_match('/\blegal\.(?:shell|fact)\./', $raw));
-    check("legal sv terms {$name}: the shell is Swedish", strpos($raw, 'Gäller från 15 oktober 2026') !== false && strpos($raw, 'På den här sidan') !== false && strpos($raw, 'Effective') === false && strpos($raw, 'On this page') === false);
+    check("legal sv terms {$name}: the shell is Swedish", strpos($raw, 'Gäller från 22 december 2026') !== false && strpos($raw, 'På den här sidan') !== false && strpos($raw, 'Effective') === false && strpos($raw, 'On this page') === false);
     check("legal sv terms {$name}: every section id is on the page", (function () use ($raw, $legalSv) {
         foreach ($legalSv['sections'] as $s) {
             if (strpos($raw, 'id="' . $s['id'] . '"') === false) {
@@ -3112,7 +3112,7 @@ foreach (array_keys(ms_pp_automation_page_cases()) as $apName) {
     check("sv automation {$apName}: the Digest emails card is Swedish, numbers from the call",
         strpos($sec, '<h3 class="ms-card__title">Sammanfattningsmejl</h3>') !== false && strpos($sec, '>Aktivera sammanfattningsmejl</label>') !== false
         && strpos($sec, '>Frekvens (dagar)</label>') !== false && strpos($sec, '>Sändningstid (timme)</label>') !== false && strpos($sec, '>Tidszon</label>') !== false
-        && strpos($sec, 'Sammanfattningar skickas högst en gång per 24 timmar och inte oftare än 1 dag. Frekvensen kan inte vara högre än adressens livslängd minus 1 dag.') !== false
+        && strpos($sec, 'Sammanfattningar skickas högst en gång per dag, efter det klockslag du väljer, och bara när det finns ny e-post. Antalet dagar mellan sammanfattningarna kan inte vara fler än adressens livslängd minus 1 dag.') !== false
         && strpos($sec, 'lägg till <strong>noreply@manjo.me</strong> i din adressbok') !== false);
     check("sv automation {$apName}: the lede is Swedish", strpos($sec, 'Skicka din e-post vidare när den kommer, eller läs den någon helt annanstans.') !== false);
     $missingIds = array_filter($autoIds, static fn(string $id): bool => strpos($sec, 'id="' . $id . '"') === false);
