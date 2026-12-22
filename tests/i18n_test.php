@@ -2366,7 +2366,7 @@ check('locale: the log holds no address next to a locale', strpos($r['log'], 'al
 
 // Scans.
 $authPhp = $authSrc('pro_auth.php');
-same('scan: proAuthRecordLocale() follows every INSERT INTO pro_users (3) and every sign-in path (4)', 7, substr_count($authPhp, 'proAuthRecordLocale(') - 1);
+same('scan: proAuthRecordLocale() follows every INSERT INTO pro_users (3) and every sign-in path in pro_auth.php (3)', 6, substr_count($authPhp, 'proAuthRecordLocale(') - 1);
 check('scan: proAuthRecordLocale() records only a non-default language, only onlyIfEmpty, never en', strpos($authPhp, 'proUserSetLocale($pdo, (int) $userId, $locale, true)') !== false
     && strpos($authPhp, '$locale === i18nDefaultLocale()') !== false && strpos($authPhp, "proUserSetLocale(\$pdo, (int) \$userId, 'en'") === false);
 check('scan: pro_login.php records the language at its magic-link sign-in', strpos($authSrc('pro_login.php'), 'proAuthRecordLocale($result[\'user_id\']);') !== false);
