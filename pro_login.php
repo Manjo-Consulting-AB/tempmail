@@ -39,7 +39,30 @@ if (isset($_SESSION['pro_user_id'])) {
 // Handle token from GET
 $token = isset($_GET['token']) ? trim($_GET['token']) : '';
 $error = '';
-if ($token) {
+
+// An unverified account with a registration password: the link alone does not
+// activate it. Whoever opened it types the password again, or continues
+// without one; only then is the token consumed.
+$passwordAsked = false;
+$passwordHash = null;
+if ($token && tableHasColumn('pro_users', 'email_verified_at')) {
+    $pendingPassword = registrationPasswordPending($pdo, $token);
+    if ($pendingPassword !== null) {
+        $passwordAsked = true;
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && requireSameOriginRequest()) {
+            if (($_POST['choice'] ?? '') === 'skip') {
+                $passwordAsked = false;
+            } elseif (password_verify((string) ($_POST['password'] ?? ''), $pendingPassword['hash'])) {
+                $passwordAsked = false;
+                $passwordHash = $pendingPassword['hash'];
+            } else {
+                $error = t('auth.confirm.error');
+            }
+        }
+    }
+}
+
+if ($token && !$passwordAsked) {
     $result = consumeLoginToken($token);
     if ($result === null) {
         $error = t('auth.login.error.invalid_link');
@@ -62,13 +85,14 @@ if ($token) {
 
         // Registration (#59, ACCOUNT_TIERS.md §4.1/§4.3) reuses this same
         // magic-link token as its verification link, so verification and the
-        // first login happen in the same click - no separate "you're now
-        // verified" page. Only ever sets it, never clears it, and only when
-        // still NULL (an already-verified account is left untouched).
+        // first login happen together. Only when still unverified: the same
+        // statement sets the password the opener confirmed above, or none. An
+        // already-verified account is left untouched.
         if (tableHasColumn('pro_users', 'email_verified_at')) {
-            $verifyStmt = $pdo->prepare("UPDATE pro_users SET email_verified_at = NOW() WHERE id = ? AND email_verified_at IS NULL");
-            $verifyStmt->execute([$result['user_id']]);
+            $verifyStmt = $pdo->prepare("UPDATE pro_users SET email_verified_at = NOW(), password_hash = ? WHERE id = ? AND email_verified_at IS NULL");
+            $verifyStmt->execute([$passwordHash, $result['user_id']]);
             if ($verifyStmt->rowCount() > 0) {
+                registrationPasswordForget($pdo, (int) $result['user_id']);
                 // Only fires on the row's first verification (the WHERE clause
                 // above only matches when email_verified_at was still NULL) -
                 // never on a plain magic-link login by an already-verified user.
@@ -119,7 +143,7 @@ $msEsc = function ($value): string {
     <meta name="theme-color" content="#FAFAF9">
     <title><?php echo htmlspecialchars($msTitle, ENT_QUOTES, 'UTF-8'); ?></title>
     <meta name="description" content="<?php echo htmlspecialchars($msDesc, ENT_QUOTES, 'UTF-8'); ?>">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="<?php echo $passwordAsked ? 'noindex, nofollow' : 'index, follow'; ?>">
     <link rel="canonical" href="<?php echo htmlspecialchars($msOgUrl, ENT_QUOTES, 'UTF-8'); ?>">
 <?php require __DIR__ . '/partials/i18n_head.php'; ?>
 
@@ -161,13 +185,28 @@ $msEsc = function ($value): string {
 
         <main class="ms-auth__main">
             <div class="ms-card ms-auth__card">
-                <h1 class="ms-auth__title"><?php echo te('auth.login.title'); ?></h1>
-                <p class="ms-auth__sub"><?php echo te('auth.login.sub'); ?></p>
+                <h1 class="ms-auth__title"><?php echo te($passwordAsked ? 'auth.confirm.title' : 'auth.login.title'); ?></h1>
+                <p class="ms-auth__sub"><?php echo te($passwordAsked ? 'auth.confirm.sub' : 'auth.login.sub'); ?></p>
 
                 <?php if ($error): ?>
                     <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
                 <?php endif; ?>
 
+<?php if ($passwordAsked): ?>
+                <!-- No action: posts back to this URL, which carries the token. -->
+                <form method="post">
+                    <div class="mb-3">
+                        <label for="confirmPassword" class="form-label"><?php echo te('auth.login.password'); ?></label>
+                        <div class="ms-password-field">
+                            <input type="password" class="form-control" name="password" id="confirmPassword" autocomplete="current-password" required autofocus>
+                            <button type="button" class="ms-password-toggle" data-target="confirmPassword" aria-label="<?php echo te('auth.login.show_password'); ?>" aria-pressed="false"><i class="fas fa-eye" aria-hidden="true"></i></button>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100" name="choice" value="confirm"><?php echo te('auth.confirm.submit'); ?></button>
+                    <p class="ms-auth__hint mt-3"><?php echo te('auth.confirm.skip_hint'); ?></p>
+                    <button type="submit" class="btn btn-outline-secondary w-100" name="choice" value="skip" formnovalidate><?php echo te('auth.confirm.skip'); ?></button>
+                </form>
+<?php else: ?>
                 <div class="mb-3" id="loginModeToggle">
                     <div class="ms-auth__segment" role="group" aria-label="<?php echo te('auth.login.mode_label'); ?>">
                         <input type="radio" class="btn-check" name="loginMode" id="modeMagic" autocomplete="off" checked>
@@ -255,6 +294,7 @@ $msEsc = function ($value): string {
 
                 <?php $msTrialDays = max(0, (int) ($config['trial']['days'] ?? 0)); $msCreate = ['create' => '<a href="' . $msEsc(i18nUrl('/register.php?plan=regular')) . '">', 'create_end' => '</a>']; ?>
                 <p class="ms-auth__alt"><?php echo $msTrialDays > 0 ? tHtml('auth.login.new_here_trial', ['days' => $msTrialDays], $msCreate) : tHtml('auth.login.new_here', [], $msCreate); ?></p>
+<?php endif; ?>
             </div>
         </main>
 

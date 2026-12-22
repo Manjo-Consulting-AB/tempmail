@@ -423,6 +423,7 @@ function proAuthRecordLocale($userId): void {
  * registreringsflödet — se documentaion/ACCOUNT_TIERS.md §4.
  *
  * @return array ['success' => bool, 'error_code' => string|null, 'user_id' => int|null]
+ *               plus 'created' => bool on success (a new, still unverified account)
  */
 function redeemVoucherForEmail(string $email, string $code): array {
     global $pdo;
@@ -522,8 +523,11 @@ function redeemVoucherForEmail(string $email, string $code): array {
                 $newExpires = date('Y-m-d H:i:s', strtotime("+{$dur} days"));
             }
             $defaultTtl = 1;
+            // Created unverified: a voucher proves the code, not the address.
+            // The link mailed to it does that (pro_login.php), and the trial
+            // claim is recorded there too.
             if ($hasAccountType) {
-                $ins = $pdo->prepare("INSERT INTO pro_users (email, pro_expires_at, address_ttl_days, account_type, email_verified_at) VALUES (?, ?, ?, 'pro', NOW())");
+                $ins = $pdo->prepare("INSERT INTO pro_users (email, pro_expires_at, address_ttl_days, account_type) VALUES (?, ?, ?, 'pro')");
             } else {
                 $ins = $pdo->prepare("INSERT INTO pro_users (email, pro_expires_at, address_ttl_days) VALUES (?, ?, ?)");
             }
@@ -553,12 +557,7 @@ function redeemVoucherForEmail(string $email, string $code): array {
 
         $pdo->commit();
 
-        if ($created) {
-            // #267: a voucher-created account is verified on creation - record the address.
-            proTrialRecordClaim($pdo, $email, (string)($config['trial']['hash_key'] ?? ''));
-        }
-
-        return ['success' => true, 'error_code' => null, 'user_id' => (int)$userId];
+        return ['success' => true, 'error_code' => null, 'user_id' => (int)$userId, 'created' => $created];
     } catch (Exception $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         // A voucher code is a credential: it is never logged, not even the one
@@ -729,6 +728,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $result = redeemVoucherForEmail($email, $code);
 
     if ($result['success']) {
+        // A new account is unverified and gets no login link until this one is opened.
+        if ($result['created']) {
+            sendVerificationEmail($email, createLoginToken($result['user_id']), (int) $result['user_id']);
+        }
         echo json_encode(['success' => true, 'message' => t('auth.message.voucher_redeemed')]);
     } else {
         // False positive: Semgrep's taint tracking marks this tainted purely
@@ -881,6 +884,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
     $hasVerifiedCol = tableHasColumn('pro_users', 'email_verified_at');
     $hasAccountTypeCol = tableHasColumn('pro_users', 'account_type');
+    // Hashed before the lookup, so every branch below does the same work.
+    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
     $stmt = $pdo->prepare($hasVerifiedCol
         ? "SELECT id, email_verified_at, created_at FROM pro_users WHERE email_hash = ? LIMIT 1"
         : "SELECT id, created_at FROM pro_users WHERE email_hash = ? LIMIT 1");
@@ -903,10 +908,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         $ageSeconds = time() - strtotime($existing['created_at']);
         if ($ageSeconds < 24 * 3600) {
-            // Overifierat konto, yngre än 24 h: skicka om verifieringsmailet.
-            // Skapa/ändra inget - varken lösenord eller voucher-inlösen körs
-            // här, av samma anledning som ovan.
+            // Overifierat konto, yngre än 24 h: skicka en ny verifieringslänk.
+            // Kontot och vouchern rörs inte; lösenordet som skickades med just
+            // den här registreringen hör till just den här länken.
             $token = createLoginToken($existing['id']);
+            registrationPasswordRemember($pdo, (int) $existing['id'], $token, $passwordHash, PRO_LOGIN_LINK_MINUTES);
             sendVerificationEmail($email, $token, (int) $existing['id']);
             logMessage('INFO', 'Verification email resent for unverified account', ['user_id' => $existing['id']]);
             echo json_encode($genericResponse);
@@ -920,8 +926,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // 7. Skapa nytt konto, eller skriv över en färdig-att-återta overifierad
     // rad (>= 24 h gammal). $existing är här antingen null, eller en rad som
     // garanterat är overifierad och >= 24 h gammal.
+    // pro_users.password_hash stays NULL until the link is opened and the
+    // password typed again (pro_login.php). Without email_verified_at there
+    // is no verification step to wait for.
     $userId = null;
-    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+    $storedHash = $hasVerifiedCol ? null : $passwordHash;
 
     if ($plan === 'pro') {
         // Lös in vouchern FÖRE eget skrivande till pro_users - misslyckas
@@ -929,16 +938,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         // redeemVoucherForEmail, som själv rullar tillbaka sin transaktion).
         //
         // redeemVoucherForEmail() skapar SJÄLV raden i pro_users om ingen
-        // fanns (INSERT-grenen: account_type='pro', email_verified_at=NOW()
-        // - precis som det befintliga redeem_voucher-endpointet redan gör,
-        // dvs. en giltig kod litar vi på direkt, samma tillit som idag).
-        // Fanns raden redan (den överåriga overifierade raden ovan) tar den
-        // i stället UPDATE-grenen, som INTE rör email_verified_at - kontot
-        // förblir overifierat tills den nya ägaren klickar verifieringslänken,
-        // vilket är exakt squatting-skyddet vi vill ha kvar även för Pro.
-        // password_hash sätts aldrig av redeemVoucherForEmail() - det gör vi
-        // separat direkt efter, oavsett vilken av dess två grenar som körde.
-        $result = redeemVoucherForEmail($email, $code);
+        // fanns (account_type='pro', overifierad). Fanns raden redan (den
+        // överåriga overifierade raden ovan) tar den i stället UPDATE-grenen,
+        // som inte heller rör email_verified_at. Båda blir verifierade först
+        // när länken öppnas.
+        // En gammal overifierad rad som redan löst in just den här koden
+        // löser inte in den igen - den ska bara få en ny länk.
+        $alreadyRedeemed = false;
+        if ($existing) {
+            $chk = $pdo->prepare("SELECT 1 FROM redemption_log r JOIN vouchers v ON v.id = r.voucher_id WHERE r.user_id = ? AND v.code = ? LIMIT 1");
+            $chk->execute([$existing['id'], $code]);
+            $alreadyRedeemed = (bool) $chk->fetchColumn();
+        }
+        $result = $alreadyRedeemed
+            ? ['success' => true, 'user_id' => (int) $existing['id']]
+            : redeemVoucherForEmail($email, $code);
         if (!$result['success']) {
             // Voucherfel handlar om vad användaren skrev, inte om kontots
             // existens (se filens topkommentar) - riktigt felmeddelande OK.
@@ -950,21 +964,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         $userId = (int) $result['user_id'];
         $upw = $pdo->prepare("UPDATE pro_users SET password_hash = ? WHERE id = ?");
-        $upw->execute([$passwordHash, $userId]);
+        $upw->execute([$storedHash, $userId]);
     } elseif ($existing) {
         // Skriv över den överåriga overifierade raden med de nya uppgifterna.
-        if ($hasAccountTypeCol && $hasVerifiedCol) {
-            $upd = $pdo->prepare("UPDATE pro_users SET password_hash = ?, account_type = 'regular', email_verified_at = NULL, address_ttl_days = 1 WHERE id = ?");
-        } elseif ($hasVerifiedCol) {
+        // account_type rörs inte: raden kan bära Pro-tid från en voucher.
+        if ($hasVerifiedCol) {
             $upd = $pdo->prepare("UPDATE pro_users SET password_hash = ?, email_verified_at = NULL, address_ttl_days = 1 WHERE id = ?");
         } else {
             $upd = $pdo->prepare("UPDATE pro_users SET password_hash = ?, address_ttl_days = 1 WHERE id = ?");
         }
-        $upd->execute([$passwordHash, $existing['id']]);
+        $upd->execute([$storedHash, $existing['id']]);
         $userId = (int) $existing['id'];
     } else {
-        // Nytt Regular-konto: email_verified_at = NULL, address_ttl_days = 1,
-        // password_hash satt via password_hash(..., PASSWORD_DEFAULT).
+        // Nytt Regular-konto: email_verified_at = NULL, address_ttl_days = 1.
         if ($hasAccountTypeCol && $hasVerifiedCol) {
             $ins = $pdo->prepare("INSERT INTO pro_users (email, password_hash, account_type, email_verified_at, address_ttl_days) VALUES (?, ?, 'regular', NULL, 1)");
         } elseif ($hasVerifiedCol) {
@@ -972,7 +984,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } else {
             $ins = $pdo->prepare("INSERT INTO pro_users (email, password_hash, address_ttl_days) VALUES (?, ?, 1)");
         }
-        $ins->execute([$email, $passwordHash]);
+        $ins->execute([$email, $storedHash]);
         $userId = (int) $pdo->lastInsertId();
         proUserStoreEmailPii($pdo, $userId, $email);
         proAuthRecordLocale($userId);
@@ -985,6 +997,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // Invite code from /invite/<code> (epic #387), bound at first verification.
     referralStorePendingCode($pdo, $userId, referralCookieCode(), referralSettings($config['referral'] ?? []));
     $token = createLoginToken($userId);
+    if ($hasVerifiedCol) {
+        registrationPasswordRemember($pdo, $userId, $token, $passwordHash, PRO_LOGIN_LINK_MINUTES);
+    }
     sendVerificationEmail($email, $token, $userId);
     logMessage('INFO', 'Account registered, verification email sent', ['user_id' => $userId, 'plan' => $plan]);
 
