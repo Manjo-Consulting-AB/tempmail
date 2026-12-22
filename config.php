@@ -1609,7 +1609,7 @@ function hasSessionAddressAccess(string $fullAddress): bool {
 }
 
 function isPublicIpAddress(string $ip): bool {
-    return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    return ipIsGloballyReachable($ip);
 }
 
 // Resolves a URL's host to a concrete public IP, rejecting private/loopback/
@@ -1619,14 +1619,11 @@ function isPublicIpAddress(string $ip): bool {
 // right before each dispatch, not just once at save time). Returns null if
 // the URL is malformed or resolves to any non-public address.
 function resolveUrlToPublicTarget(string $url): ?array {
-    $parts = parse_url($url);
-    if (!is_array($parts) || empty($parts['host'])) {
+    $target = outboundUrlTarget($url);
+    if ($target === null) {
         return null;
     }
-
-    $host = strtolower((string) $parts['host']);
-    $scheme = strtolower((string) ($parts['scheme'] ?? 'https'));
-    $port = (int) ($parts['port'] ?? ($scheme === 'http' ? 80 : 443));
+    ['host' => $host, 'port' => $port] = $target;
 
     if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
         if (!isPublicIpAddress($host)) {

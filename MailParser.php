@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 /**
  * MailParser: centralizes MIME parsing and attachment extraction.
- * Uses ZBateson MailMimeParser when available; otherwise it returns no
- * attachments.
+ * Uses ZBateson MailMimeParser. A caller that must not mistake an unavailable
+ * library for an empty message asks libraryError() first, and a message the
+ * library fails on is reported in `parse_error` / `failed_parts`, with
+ * recoverWithoutLibrary() as the fallback.
  *
  * Parsing only. It writes no file and no database row: what it extracts is
  * handed to the Email Storage service, which owns every `stored_emails` and
@@ -30,7 +32,9 @@ final class MailParser
     /**
      * Parse a raw RFC822 message string and extract attachments + basic metadata.
      *
-     * @return array{subject: ?string, from: ?string, to: ?string, message_id: ?string, body_text: ?string, body_html: ?string, attachments: array<int, array{filename: string, data: string, mime_type: ?string, content_id: ?string}>}
+     * @return array{subject: ?string, from: ?string, to: ?string, message_id: ?string, body_text: ?string, body_html: ?string, attachments: array<int, array{filename: string, data: string, mime_type: ?string, content_id: ?string}>, parse_error: ?string, failed_parts: int}
+     *         parse_error is the class of what was thrown (never its message,
+     *         which may quote the mail), failed_parts the attachments skipped.
      */
     public function parseRawMessage(string $raw): array
     {
@@ -42,9 +46,12 @@ final class MailParser
             'body_text' => null,
             'body_html' => null,
             'attachments' => [],
+            'parse_error' => null,
+            'failed_parts' => 0,
         ];
 
         if (!class_exists('ZBateson\\MailMimeParser\\MailMimeParser')) {
+            $result['parse_error'] = 'library not installed';
             return $result;
         }
 
@@ -102,43 +109,48 @@ final class MailParser
 
             if (is_iterable($parts)) {
                 foreach ($parts as $part) {
-                    if (!is_object($part)) {
-                        continue;
-                    }
-
-                    $contentId = null;
-                    if (method_exists($part, 'getContentId')) {
-                        $cid = $part->getContentId();
-                        if ($cid !== null) {
-                            $contentId = trim((string)$cid, "<> \t\n\r");
-                        }
-                    }
-
-                    $ctype = $this->extractMimeType($part);
-
-                    $filename = $this->extractFilename($part);
-                    if ($filename === null) {
-                        $normalizedType = strtolower((string)$ctype);
-                        if ($contentId !== null && str_starts_with($normalizedType, 'image/')) {
-                            // Inline image referenced by cid: with no filename — name it after its type
-                            // so the attachment survives and the HTML body can resolve the reference.
-                            $filename = 'inline-image' . $this->inlineImageExtension($normalizedType);
-                        } else {
+                    // One broken attachment must not cost the rest of the message.
+                    try {
+                        if (!is_object($part)) {
                             continue;
                         }
-                    }
 
-                    $data = $this->extractContent($part);
-                    if ($data === null) {
-                        continue;
-                    }
+                        $contentId = null;
+                        if (method_exists($part, 'getContentId')) {
+                            $cid = $part->getContentId();
+                            if ($cid !== null) {
+                                $contentId = trim((string)$cid, "<> \t\n\r");
+                            }
+                        }
 
-                    $result['attachments'][] = [
-                        'filename' => $filename,
-                        'data' => $data,
-                        'mime_type' => $ctype,
-                        'content_id' => $contentId,
-                    ];
+                        $ctype = $this->extractMimeType($part);
+
+                        $filename = $this->extractFilename($part);
+                        if ($filename === null) {
+                            $normalizedType = strtolower((string)$ctype);
+                            if ($contentId !== null && str_starts_with($normalizedType, 'image/')) {
+                                // Inline image referenced by cid: with no filename — name it after its type
+                                // so the attachment survives and the HTML body can resolve the reference.
+                                $filename = 'inline-image' . $this->inlineImageExtension($normalizedType);
+                            } else {
+                                continue;
+                            }
+                        }
+
+                        $data = $this->extractContent($part);
+                        if ($data === null) {
+                            continue;
+                        }
+
+                        $result['attachments'][] = [
+                            'filename' => $filename,
+                            'data' => $data,
+                            'mime_type' => $ctype,
+                            'content_id' => $contentId,
+                        ];
+                    } catch (\Throwable $_) {
+                        $result['failed_parts']++;
+                    }
                 }
             }
 
@@ -146,28 +158,128 @@ final class MailParser
             if (method_exists($message, 'getTextContent')) {
                 try {
                     $result['body_text'] = $message->getTextContent();
-                } catch (\Throwable $_) {
-                    // Ignore
+                } catch (\Throwable $e) {
+                    $result['parse_error'] = get_class($e);
                 }
             }
             if (method_exists($message, 'getHtmlContent')) {
                 try {
                     $result['body_html'] = $message->getHtmlContent();
-                } catch (\Throwable $_) {
-                    // Ignore
+                } catch (\Throwable $e) {
+                    $result['parse_error'] = get_class($e);
                 }
             }
         } catch (\Throwable $e) {
-            if ($this->debug) {
-                if (function_exists('logMessage')) {
-                    logMessage('WARNING', 'MailParser: ZBateson parse failed', ['error' => $e->getMessage()]);
-                } else {
-                    error_log('[WARNING] MailParser: ZBateson parse failed: ' . $e->getMessage());
-                }
-            }
+            $result['parse_error'] = get_class($e);
         }
 
         return $result;
+    }
+
+    /**
+     * Whether the MIME library can be used at all: null, or why not. It runs the
+     * library on a small known-good message, so a half-installed vendor/ is told
+     * apart from one message the library cannot handle.
+     */
+    public static function libraryError(): ?string
+    {
+        try {
+            if (!class_exists('ZBateson\\MailMimeParser\\MailMimeParser')) {
+                return 'library not installed';
+            }
+            $probe = (new self())->parseRawMessage(implode("\r\n", [
+                'From: Probe <probe@example.com>',
+                'Subject: =?UTF-8?Q?Probe_=C3=A5?=',
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/mixed; boundary="b"',
+                '',
+                '--b',
+                'Content-Type: text/plain; charset=iso-8859-1',
+                'Content-Transfer-Encoding: quoted-printable',
+                '',
+                'probe =E5',
+                '--b',
+                'Content-Type: text/html; charset=utf-8',
+                '',
+                '<p>probe</p>',
+                '--b',
+                'Content-Type: application/octet-stream',
+                'Content-Disposition: attachment; filename="probe.bin"',
+                'Content-Transfer-Encoding: base64',
+                '',
+                'cHJvYmU=',
+                '--b--',
+                '',
+            ]));
+        } catch (\Throwable $e) {
+            return get_class($e);
+        }
+
+        return $probe['parse_error'] ?? ($probe['failed_parts'] > 0 ? 'attachment decoding failed' : null);
+    }
+
+    /** Largest recovered body, in bytes: fits a MySQL TEXT column. */
+    private const RECOVERED_BODY_BYTES = 60000;
+
+    /**
+     * What can be read from a raw message without the library: the top header
+     * block (unfolded, RFC 2047 decoded) and the body as it arrived, as plain
+     * text only. Everything returned is valid UTF-8.
+     *
+     * @return array{from: ?string, subject: ?string, message_id: ?string, body_text: ?string}
+     */
+    public static function recoverWithoutLibrary(string $raw): array
+    {
+        $split = preg_split('/\r?\n\r?\n/', $raw, 2);
+        // Without a blank line there is no telling headers from body: keep it all.
+        $body = $split[1] ?? $raw;
+        $headers = (string) preg_replace('/\r?\n[ \t]+/', ' ', substr($split[0], 0, 65536));
+
+        $header = static function (string $name) use ($headers): ?string {
+            return preg_match('/^' . $name . ':[ \t]*([^\r\n]*)/mi', $headers, $m) === 1 ? trim($m[1]) : null;
+        };
+
+        $from = $header('From');
+        if ($from !== null) {
+            if (preg_match_all('/<([^<>\s]+@[^<>\s]+)>/', $from, $m) > 0) {
+                $from = end($m[1]);
+            } else {
+                $from = preg_match('/[^\s<>(),;:"]+@[^\s<>(),;:"]+/', $from, $m) === 1 ? $m[0] : null;
+            }
+            $from = $from !== null ? substr(self::toUtf8($from), 0, 254) : null;
+        }
+
+        $subject = $header('Subject');
+        if ($subject !== null) {
+            $subject = self::toUtf8($subject);
+            $decoded = function_exists('iconv_mime_decode')
+                ? @iconv_mime_decode($subject, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8')
+                : false;
+            $subject = self::toUtf8($decoded !== false ? $decoded : $subject);
+            $subject = mb_substr((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $subject), 0, 255, 'UTF-8');
+        }
+
+        $messageId = $header('Message-ID');
+
+        $cut = substr($body, 0, self::RECOVERED_BODY_BYTES);
+        if (strlen($body) > self::RECOVERED_BODY_BYTES) {
+            // Do not leave half a UTF-8 character at the cut.
+            $cut = (string) preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', $cut);
+        }
+        $cut = mb_strcut(str_replace("\0", '', self::toUtf8($cut)), 0, self::RECOVERED_BODY_BYTES, 'UTF-8');
+
+        return [
+            'from' => $from,
+            'subject' => $subject,
+            'message_id' => $messageId !== null ? self::toUtf8($messageId) : null,
+            'body_text' => $cut !== '' ? $cut : null,
+        ];
+    }
+
+    /** Valid UTF-8 as it is; anything else is read as Windows-1252. */
+    private static function toUtf8(string $value): string
+    {
+        return mb_check_encoding($value, 'UTF-8') ? $value : mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
     }
 
     private function extractFilename(object $part): ?string

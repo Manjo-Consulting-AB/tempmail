@@ -199,7 +199,7 @@ function ms_test_storage_probe_build(string $repoRoot): string
     // The classes under test are these copies, never the repository's own: see
     // the file header. debug_logger.php comes along because MailParser requires
     // it unconditionally, and it writes into the docroot's own debug_logs/.
-    foreach (['MailParser.php', 'debug_logger.php', 'php_imap_processor.php', 'webhook_secret.php', 'abuse_guard.php', 'parse.php'] as $file) {
+    foreach (['MailParser.php', 'debug_logger.php', 'php_imap_processor.php', 'ip_utils.php', 'webhook_secret.php', 'abuse_guard.php', 'parse.php'] as $file) {
         if (!copy($repoRoot . '/' . $file, $root . '/' . $file)) {
             throw new RuntimeException("Could not copy {$file} into the storage probe docroot");
         }
@@ -213,12 +213,26 @@ function ms_test_storage_probe_build(string $repoRoot): string
         }
     }
 
-    // parse.php requires vendor/autoload.php when it is there. The suite does
-    // not require a composer install (MailParser degrades to an empty parse
-    // without it), but when vendor/ exists the staged copy gets the real MIME
-    // parser and the .eml fixtures parse for real.
+    // parse.php requires vendor/autoload.php and defers without a usable MIME
+    // library. The suite does not require a composer install: when vendor/
+    // exists the staged copy gets the real parser and the .eml fixtures parse
+    // for real, otherwise a stand-in that reads nothing from any message.
     if (is_dir($repoRoot . '/vendor')) {
         symlink($repoRoot . '/vendor', $root . '/vendor');
+    } else {
+        mkdir($root . '/vendor', 0700);
+        file_put_contents($root . '/vendor/autoload.php', <<<'STUB'
+<?php
+namespace ZBateson\MailMimeParser;
+
+class MailMimeParser
+{
+    public function parse($raw, $attached): object
+    {
+        return new \stdClass();
+    }
+}
+STUB);
     }
 
     $pdo = ms_test_db(ms_test_storage_sqlite($root));

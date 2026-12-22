@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/../../ip_utils.php';
 
 if (!defined('CLIENT_BACKEND_BOOTSTRAPPED')) {
     define('CLIENT_BACKEND_BOOTSTRAPPED', true);
@@ -1090,7 +1091,7 @@ function clientBackendBuildWebhookSignature(string $body, array $script, ?string
 }
 
 function clientBackendIsPublicIp(string $ip): bool {
-    return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    return ipIsGloballyReachable($ip);
 }
 
 // Resolves the webhook URL's host to a concrete IP and validates it is not
@@ -1100,14 +1101,11 @@ function clientBackendIsPublicIp(string $ip): bool {
 // (attacker-controlled DNS) or later via DNS rebinding. Resolving and pinning
 // here, right before the request is made, closes both gaps for the curl path.
 function clientBackendResolveDispatchTarget(string $url): ?array {
-    $parts = parse_url($url);
-    if (!is_array($parts) || empty($parts['host'])) {
+    $target = outboundUrlTarget($url);
+    if ($target === null) {
         return null;
     }
-
-    $host = strtolower((string) $parts['host']);
-    $scheme = strtolower((string) ($parts['scheme'] ?? 'http'));
-    $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+    ['host' => $host, 'port' => $port] = $target;
     $allowPrivate = (getenv('CLIENT_BACKEND_ALLOW_PRIVATE_TARGETS') ?: '0') === '1';
 
     if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
@@ -1201,9 +1199,9 @@ function clientBackendSendJsonRequest(string $url, array $payload, array $script
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         // Pin the connection to the IP we just validated so a DNS change
         // between validation and connect time can't redirect the request.
-        curl_setopt($ch, CURLOPT_RESOLVE, [$target['host'] . ':' . $target['port'] . ':' . $target['ip']]);
+        curl_setopt($ch, CURLOPT_RESOLVE, outboundResolveList($target));
 
-        $responseBody = curl_exec($ch);
+        $responseBody = outboundCurlExec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
         curl_close($ch);
@@ -1213,34 +1211,17 @@ function clientBackendSendJsonRequest(string $url, array $payload, array $script
             'success' => ($httpCode >= 200 && $httpCode < 300) || $hasSuccessfulBody,
             'http_code' => (int) $httpCode,
             'response_body' => is_string($responseBody) ? $responseBody : '',
-            'error' => $error ?: null,
+            // Stopping at the size limit leaves a cURL error behind; ignore it.
+            'error' => is_string($responseBody) ? null : ($error ?: null),
         ];
     }
 
-    $context = stream_context_create([
-        'http' => [
-            'method' => 'POST',
-            'header' => "Content-Type: application/json\r\nAccept: application/json\r\nX-Client-Webhook-Signature: {$signature}\r\n",
-            'content' => $body,
-            'timeout' => $timeout,
-            'follow_location' => 0,
-        ],
-    ]);
-
-    $responseBody = @file_get_contents($url, false, $context);
-    $httpCode = 0;
-    $error = null;
-
-    if ($responseBody === false) {
-        $error = error_get_last()['message'] ?? 'Request failed';
-    }
-
-    $hasSuccessfulBody = is_string($responseBody) && stripos($responseBody, '"status":"ok"') !== false;
+    // Only cURL can pin the connection to the checked address.
     return [
-        'success' => ($httpCode >= 200 && $httpCode < 300) || $hasSuccessfulBody,
-        'http_code' => $httpCode,
-        'response_body' => is_string($responseBody) ? $responseBody : '',
-        'error' => $error,
+        'success' => false,
+        'http_code' => 0,
+        'response_body' => '',
+        'error' => 'cURL extension not available',
     ];
 }
 
@@ -1316,7 +1297,8 @@ function clientBackendDispatchWebhookToScript(string $scriptId, string $action =
         $current['last_webhook_result'] = [
             'success' => $result['success'],
             'http_code' => $result['http_code'],
-            'response_body' => $result['response_body'],
+            // A short excerpt: the whole row has to fit its column.
+            'response_body' => mb_strcut((string) $result['response_body'], 0, 2000, 'UTF-8'),
             'error' => $result['error'],
         ];
         $current['sync_status'] = $result['success'] ? 'sent' : 'failed';

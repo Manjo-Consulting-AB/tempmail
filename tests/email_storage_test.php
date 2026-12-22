@@ -1364,6 +1364,140 @@ ms_test_same('9u. (a deferred run prints nothing on stdout)', '', $msRun['stdout
 ms_test_same('9u. (a deferred run prints nothing on stderr)', '', $msRun['stderr']);
 
 // ---------------------------------------------------------------------
+// 10. The pipe when the MIME library is unusable, or fails on a message
+// ---------------------------------------------------------------------
+
+ms_test_section('10. Unusable MIME library and unparsable messages');
+
+// Subprocess log lines go to a file, so they can be read back.
+$msConfig = (string) file_get_contents($msProbe . '/config.php');
+file_put_contents($msProbe . '/config.php', str_replace(
+    "function logMessage(\$level, \$message, \$context = null) {\n",
+    "function logMessage(\$level, \$message, \$context = null) {\n    file_put_contents(__DIR__ . '/probe_logs.jsonl', json_encode([(string) \$level, (string) \$message, \$context]) . \"\\n\", FILE_APPEND);\n",
+    $msConfig
+));
+
+// Replace vendor/ (a symlink or the harness stand-in) with what each case needs.
+$msVendor = static function (?string $autoload) use ($msProbe): void {
+    ms_test_rrmdir($msProbe . '/vendor');
+    if ($autoload !== null) {
+        mkdir($msProbe . '/vendor', 0700);
+        file_put_contents($msProbe . '/vendor/autoload.php', $autoload);
+    }
+};
+$msDeliver = static function (string $eml) use ($msProbe, $msEnv, $msPipeLocal): array {
+    @unlink($msProbe . '/probe_logs.jsonl');
+    $run = ms_test_cli_php($msProbe, 'parse.php', $eml, $msEnv + ['LOCAL_PART' => $msPipeLocal]);
+    $run['logs'] = (string) @file_get_contents($msProbe . '/probe_logs.jsonl');
+    return $run;
+};
+
+$msDeferCases = [
+    '10a. no vendor/' => null,
+    '10b. vendor/ missing a file the autoloader requires' => "<?php require __DIR__ . '/composer/autoload_real.php';\n",
+    '10c. a library that fails on any message' => "<?php namespace ZBateson\\MailMimeParser; class MailMimeParser { public function parse(\$r, \$a) { throw new \\Error('broken install'); } }\n",
+];
+foreach ($msDeferCases as $msLabel => $msAutoload) {
+    $msVendor($msAutoload);
+    $msBefore = ms_test_count($pdo, 'stored_emails');
+    $msRun = $msDeliver($msEml($msAddress($msPipeLocal), 'Deferred fixture', 'Body.'));
+    ms_test_same($msLabel . ': exit 75', 75, $msRun['exit']);
+    ms_test_same($msLabel . ': prints nothing', '', $msRun['stdout'] . $msRun['stderr']);
+    ms_test_same($msLabel . ': stores nothing', $msBefore, ms_test_count($pdo, 'stored_emails'));
+    ms_test_check($msLabel . ': logs an ERROR', str_contains($msRun['logs'], '["ERROR","parse.php: MIME parser library'), $msRun['logs']);
+}
+
+// A library that works, except on messages carrying one of these markers.
+$msVendor(<<<'STUB'
+<?php
+namespace ZBateson\MailMimeParser;
+
+class MailMimeParser
+{
+    public function parse($raw, $attached): object
+    {
+        if (str_contains($raw, 'X-Probe-Unparsable')) {
+            throw new \RuntimeException('quotes SECRETBODY from the message');
+        }
+        return new class($raw) {
+            public function __construct(private string $raw) {}
+            public function getHeaderValue(string $name): ?string
+            {
+                return $name === 'subject' ? 'Library subject' : null;
+            }
+            public function getTextContent(): ?string
+            {
+                if (str_contains($this->raw, 'X-Probe-BodyFails')) {
+                    throw new \RuntimeException('body');
+                }
+                return str_contains($this->raw, 'X-Probe-Empty') ? null : 'library body';
+            }
+            public function getAllAttachmentParts(): array
+            {
+                if (!str_contains($this->raw, 'X-Probe-BadPart')) {
+                    return [];
+                }
+                $good = new class {
+                    public function getFilename(): string { return 'good.txt'; }
+                    public function getContent(): string { return 'good bytes'; }
+                };
+                $bad = new class {
+                    public function getFilename(): string { return 'bad.txt'; }
+                    public function getContent(): string { throw new \RuntimeException('part'); }
+                };
+                return [$bad, $good];
+            }
+        };
+    }
+}
+STUB);
+
+$msLastRow = static fn(): array => $pdo->query('SELECT * FROM stored_emails ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: [];
+$msBroken = implode("\r\n", [
+    'X-Probe-Unparsable: 1',
+    'From: =?UTF-8?Q?S=C3=B6ren?= <soren@example.com>',
+    'Subject: =?UTF-8?Q?Recovered_=C3=A5?=',
+    "\t=?UTF-8?Q?subject?=",
+    'Date: Wed, 23 Sep 2026 10:00:00 +0200',
+    'Message-ID:',
+    ' <recovered-1@example.com>',
+    '',
+    "<b>SECRETBODY</b> r\xE4ka " . str_repeat("\xC3\xA5", 40000),
+]);
+
+$msBefore = ms_test_count($pdo, 'stored_emails');
+$msRun = $msDeliver($msBroken);
+$msRow = $msLastRow();
+ms_test_same('10d. an unparsable message exits 0', 0, $msRun['exit']);
+ms_test_same('10e. and prints nothing', '', $msRun['stdout'] . $msRun['stderr']);
+ms_test_same('10f. it is stored once', $msBefore + 1, ms_test_count($pdo, 'stored_emails'));
+ms_test_same('10g. sender recovered', 'soren@example.com', $msRow['from_address'] ?? null);
+ms_test_same('10h. folded, encoded subject recovered', "Recovered \u{e5}subject", $msRow['subject'] ?? null);
+ms_test_same('10i. Message-ID recovered', 'recovered-1@example.com', $msRow['message_id'] ?? null);
+$msBody = (string) ($msRow['body_text'] ?? '');
+ms_test_check('10j. the body is kept as text', str_contains($msBody, '<b>SECRETBODY</b>'));
+ms_test_check('10k. as valid, size-limited UTF-8', mb_check_encoding($msBody, 'UTF-8') && strlen($msBody) <= 60000 && strlen($msBody) > 50000, (string) strlen($msBody));
+ms_test_same('10l. never as HTML', null, $msRow['body_html'] ?? null);
+ms_test_check('10m. a WARNING is logged', str_contains($msRun['logs'], '["WARNING","parse.php: message could not be fully parsed"'), $msRun['logs']);
+ms_test_check('10n. without message content', !str_contains($msRun['logs'], 'SECRETBODY'));
+$msRun = $msDeliver($msBroken);
+ms_test_same('10o. a redelivery is not stored again', [0, $msBefore + 1], [$msRun['exit'], ms_test_count($pdo, 'stored_emails')]);
+
+$msRun = $msDeliver("X-Probe-BodyFails: 1\r\nSubject: raw\r\n\r\nraw body");
+$msRow = $msLastRow();
+ms_test_same('10p. a body the library cannot read is recovered from the raw message', [0, 'raw body', 'Library subject'], [$msRun['exit'], $msRow['body_text'] ?? null, $msRow['subject'] ?? null]);
+
+$msRun = $msDeliver("X-Probe-BadPart: 1\r\nSubject: raw\r\n\r\nraw body");
+$msRow = $msLastRow();
+ms_test_same('10q. one failing attachment keeps the body', [0, 'library body'], [$msRun['exit'], $msRow['body_text'] ?? null]);
+ms_test_same('10r. and the other attachment', ['good.txt'], array_column(ms_test_attachment_rows($pdo, (int) ($msRow['id'] ?? 0)), 'filename'));
+
+$msRun = $msDeliver("X-Probe-Empty: 1\r\nSubject: empty\r\n\r\n");
+$msRow = $msLastRow();
+ms_test_same('10s. a message with no body is stored with an empty text body', [0, '', null], [$msRun['exit'], $msRow['body_text'] ?? null, $msRow['body_html'] ?? null]);
+ms_test_check('10t. and without a parser warning', !str_contains($msRun['logs'], 'could not be fully parsed'));
+
+// ---------------------------------------------------------------------
 // 11. The storage boundary, repository-wide (#199)
 // ---------------------------------------------------------------------
 

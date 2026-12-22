@@ -17,6 +17,7 @@ defined('TEMPMAIL_APP') or define('TEMPMAIL_APP', true);
  */
 require_once __DIR__ . '/webhook_secret.php';
 require_once __DIR__ . '/abuse_guard.php';
+require_once __DIR__ . '/ip_utils.php';
 
 class ImapProcessor
 {
@@ -488,8 +489,8 @@ class ImapProcessor
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
             curl_setopt($ch, CURLOPT_TIMEOUT, 5);
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
-            curl_setopt($ch, CURLOPT_RESOLVE, [$target['host'] . ':' . $target['port'] . ':' . $target['ip']]);
-            $resp = curl_exec($ch);
+            curl_setopt($ch, CURLOPT_RESOLVE, outboundResolveList($target));
+            $resp = outboundCurlExec($ch);
             $err = curl_error($ch);
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
@@ -497,9 +498,8 @@ class ImapProcessor
             return ['code' => (int)$code, 'body' => $resp];
         }
 
-        $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers) . "\r\n", 'content' => $payloadJson, 'timeout' => 5]]);
-        $resp = @file_get_contents($url, false, $ctx);
-        return $resp === false ? ['code' => 0, 'body' => 'file_get_contents failed'] : ['code' => 200, 'body' => $resp];
+        // Only cURL can pin the connection to the checked address.
+        return ['code' => 0, 'body' => 'cURL extension not available'];
     }
 
     /**
@@ -565,7 +565,7 @@ class ImapProcessor
             $next = date('Y-m-d H:i:s', time() + $backoff);
             $status = ($attempts >= $max) ? 'failed' : 'pending';
             $lastError = 'HTTP ' . $code;
-            if ($body) $lastError .= ' ' . (is_string($body) ? substr($body, 0, 2000) : '');
+            if ($body) $lastError .= ' ' . (is_string($body) ? mb_strcut($body, 0, 2000, 'UTF-8') : '');
             $u = $this->pdo->prepare("UPDATE pro_webhook_deliveries SET attempts=?, last_error=?, next_attempt_at=?, status=?, response_code=?, response_body=?, updated_at=NOW() WHERE id=?");
             $u->execute([$attempts, $lastError, $next, $status, $code, $body, $deliveryId]);
             $this->log('WARNING', 'Webhook delivery failed', [
