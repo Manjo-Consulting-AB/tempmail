@@ -34,6 +34,22 @@ if (php_sapi_name() !== 'cli') {
     }
 }
 
+// One run at a time: two would both pick up the accounts that are due. The lock
+// is released explicitly, because a mailer process may have inherited the file.
+if (!$dryRun) {
+    $lock = @fopen(sys_get_temp_dir() . '/tempmail_digests_' . md5(__DIR__) . '.lock', 'c');
+    if ($lock === false) {
+        logMessage('WARNING', 'Digest run without a lock: the lock file could not be opened');
+    } elseif (!flock($lock, LOCK_EX | LOCK_NB)) {
+        echo "already running\n";
+        exit(0);
+    } else {
+        register_shutdown_function(static function () use ($lock): void {
+            flock($lock, LOCK_UN);
+        });
+    }
+}
+
 // logMessage('DEBUG', 'Starting digest run', ['dry_run' => $dryRun, 'limit' => $limit]);
 echo "Starting digest run (dry_run=" . ($dryRun ? '1' : '0') . ", limit={$limit})\n";
 

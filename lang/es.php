@@ -913,7 +913,7 @@ return [
     'profile.digest.frequency_label' => 'Frecuencia (días)',
     'profile.digest.hour_label' => 'Hora de envío',
     'profile.digest.tz_label' => 'Zona horaria',
-    'profile.digest.note' => 'Los resúmenes se enviarán como máximo una vez cada {hours} horas y nunca con más frecuencia que cada {days} día. La frecuencia no puede superar el tiempo de vida de la dirección menos {days} día.',
+    'profile.digest.note' => 'Los resúmenes se envían como máximo una vez al día, después de la hora que elijas y solo si hay correo nuevo. Los días entre resúmenes no pueden superar el tiempo de vida de la dirección menos {days} día.',
     'profile.digest.tip' => 'Consejo: para que los correos de resumen lleguen a tu bandeja de entrada, añade {strong}noreply@{domain}{strong_end} a tu libreta de direcciones o a tu lista de remitentes de confianza (así se reduce la probabilidad de que se marquen como spam).',
     'profile.digest.pro_required' => 'Los correos de resumen requieren una cuenta Pro.',
     'profile.digest.ttl_one_note' => 'Los resúmenes no están disponibles cuando el tiempo de vida de la dirección es de {days} día.',

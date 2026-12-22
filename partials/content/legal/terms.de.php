@@ -50,7 +50,7 @@ return [
     'lede'        => 'Diese Bedingungen sind die Vereinbarung zwischen dir und uns, wenn du Mail Shield nutzt. Sie sind zum Lesen geschrieben und deshalb dort kurz, wo es geht.',
     'description' => 'Die Bedingungen, die gelten, wenn du Mail Shield nutzt, einschließlich der Pro-Tarife, die über Paddle als Merchant of Record verkauft werden.',
     'path'        => '/terms.php',
-    'updated'     => '2026-10-15',
+    'updated'     => '2026-12-22',
     'sections'    => [
         [
             'id'      => 'who',

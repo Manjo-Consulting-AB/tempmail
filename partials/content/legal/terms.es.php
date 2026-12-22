@@ -52,7 +52,7 @@ return [
     'lede'        => 'Estos términos son el acuerdo entre tú y nosotros cuando usas Mail Shield. Están escritos para que se lean, así que son breves donde se puede.',
     'description' => 'Los términos que se aplican cuando usas Mail Shield, incluidos los planes Pro vendidos a través de Paddle como Merchant of Record (comerciante registrado).',
     'path'        => '/terms.php',
-    'updated'     => '2026-10-15',
+    'updated'     => '2026-12-22',
     'sections'    => [
         [
             'id'      => 'who',

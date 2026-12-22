@@ -45,7 +45,7 @@ return [
     'lede'        => 'Mail Shield finns för att hålla din primära adress borta från ställen där den inte behöver vara. Den här sidan beskriver vad vi samlar in för att göra det, varför, hur länge vi sparar det och vilka andra som får se det.',
     'description' => 'Vilka personuppgifter Mail Shield samlar in, varför, hur länge de sparas och vem som behandlar dem – inklusive betalningar som hanteras av Paddle.',
     'path'        => '/privacy.php',
-    'updated'     => '2026-10-11',
+    'updated'     => '2026-12-22',
     'sections'    => [
         [
             'id'      => 'controller',

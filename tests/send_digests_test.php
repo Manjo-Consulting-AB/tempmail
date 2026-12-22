@@ -88,7 +88,7 @@ function run(array $args = []): array
     global $root, $dbPath;
     @unlink($root . '/mail.log');
     @unlink($root . '/app.log');
-    $env = ['PROBE_SQLITE' => $dbPath, 'PROBE_LOG' => $root . '/app.log', 'PROBE_MAIL' => $root . '/mail.log', 'PATH' => (string) getenv('PATH'),
+    $env = ['PROBE_SQLITE' => $dbPath, 'PROBE_LOG' => $root . '/app.log', 'PROBE_MAIL' => $root . '/mail.log', 'PATH' => (string) getenv('PATH'), 'TMPDIR' => sys_get_temp_dir(),
         'PII_ENCRYPTION_KEY' => SD_ENC, 'PII_INDEX_KEY' => SD_IDX];
     $proc = proc_open([PHP_BINARY, '-d', 'variables_order=EGPCS', '-d', 'sendmail_path=/bin/sh ' . $root . '/sendmail.sh', $root . '/cron/send-digests.php', ...$args],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env);
@@ -135,6 +135,20 @@ $addMail->execute([8, 'limit']);
 $pdo->exec('UPDATE pro_users SET digest_last_sent = NULL WHERE id IN (7, 8)');
 $limited = run(['--limit=7']);
 check('--limit caps the accounts considered', in_array('user7@example.com', $limited['to'], true) && !in_array('user8@example.com', $limited['to'], true));
+
+// One run at a time.
+$addMail->execute([9, 'lock']);
+$pdo->exec('UPDATE pro_users SET digest_last_sent = NULL WHERE id = 9');
+$lockFile = sys_get_temp_dir() . '/tempmail_digests_' . md5(realpath($root . '/cron')) . '.lock';
+$held = fopen($lockFile, 'c');
+flock($held, LOCK_EX);
+$blocked = run(['--limit=9']);
+check('a run while another holds the lock sends nothing', $blocked['to'] === [] && $blocked['code'] === 0 && strpos($blocked['out'], 'already running') !== false, $blocked['out']);
+flock($held, LOCK_UN);
+fclose($held);
+$free = run(['--limit=9']);
+check('... and the next run sends', in_array('user9@example.com', $free['to'], true), $free['out']);
+unlink($lockFile);
 
 $pdo = null;
 unlink($root . '/lang');

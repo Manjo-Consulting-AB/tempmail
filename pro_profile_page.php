@@ -454,7 +454,7 @@ $mcpDesktopConfig = '{
                                         <select id="digestTz" class="form-select" style="min-width:220px;"></select>
                                     </div>
                                 </div>
-                                <div id="digestNote" class="form-text text-muted"><?php echo te('profile.digest.note', ['hours' => 24, 'days' => 1]); ?></div>
+                                <div id="digestNote" class="form-text text-muted"><?php echo te('profile.digest.note', ['days' => 1]); ?></div>
                                 <div class="mt-2 alert alert-info p-2" style="font-size:0.95rem;">
                                     <?php echo tHtml('profile.digest.tip', ['domain' => $config['email']['domain']], ['strong' => '<strong>', 'strong_end' => '</strong>']); ?>
                                 </div>

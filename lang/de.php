@@ -913,7 +913,7 @@ return [
     'profile.digest.frequency_label' => 'Häufigkeit (Tage)',
     'profile.digest.hour_label' => 'Uhrzeit des Versands (Stunde)',
     'profile.digest.tz_label' => 'Zeitzone',
-    'profile.digest.note' => 'Zusammenfassungen werden höchstens alle {hours} Stunden gesendet und nicht häufiger als alle {days} Tag. Die Häufigkeit darf die Adress-TTL minus {days} Tag nicht überschreiten.',
+    'profile.digest.note' => 'Zusammenfassungen werden höchstens einmal am Tag gesendet, nach der von dir gewählten Uhrzeit und nur, wenn neue E-Mails da sind. Zwischen zwei Zusammenfassungen können nicht mehr Tage liegen als die Lebensdauer der Adresse minus {days} Tag.',
     'profile.digest.tip' => 'Tipp: Damit E-Mail-Zusammenfassungen zuverlässig in deinem Posteingang landen, füge {strong}noreply@{domain}{strong_end} zu deinem Adressbuch oder zu deiner Liste vertrauenswürdiger Absender hinzu (so sinkt das Risiko, dass Zusammenfassungen als Spam markiert werden).',
     'profile.digest.pro_required' => 'E-Mail-Zusammenfassungen erfordern ein Pro-Konto.',
     'profile.digest.ttl_one_note' => 'Zusammenfassungen sind nicht verfügbar, wenn die Adress-TTL {days} Tag beträgt.',
