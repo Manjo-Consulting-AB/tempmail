@@ -1179,8 +1179,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             'email' => $userEmail,
             'created_at' => time(),
             'stay_days' => $stayDays,
-            'fp' => proSessionFingerprint((int) $user['id'], proSessionAccount($pdo, (int) $user['id']) ?? []),
         ];
+        $_SESSION['pending_2fa_fp'] = proSessionFingerprint((int) $user['id'], proSessionAccount($pdo, (int) $user['id']) ?? []);
         echo json_encode(['success' => true, 'requires_2fa' => true]);
         exit;
     }
@@ -1272,8 +1272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     proSessionSignIn($pdo, $userId, (string) $pendingEmail, 'password');
     // The password was checked when the challenge began: if the account has
     // changed since, this session does not outlive the next request.
-    if (!empty($pending['fp'])) {
-        $_SESSION['pro_session_fp'] = $pending['fp'];
+    if (!empty($_SESSION['pending_2fa_fp'])) {
+        $_SESSION['pro_session_fp'] = $_SESSION['pending_2fa_fp'];
     }
     unset($_SESSION['pending_2fa']);
     recordProUserLogin($userId);
