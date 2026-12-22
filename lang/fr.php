@@ -1057,6 +1057,7 @@ return [
     'profile.agent.rotate_confirm' => 'Renouveler maintenant les clés de signature client ?',
     'profile.agent.rotating' => 'Renouvellement des clés de signature...',
     'profile.agent.rotated' => 'Clés de signature renouvelées',
+    'profile.agent.rotated_partial' => 'Clés de signature renouvelées, mais au moins un agent client n’a pas pu être mis à jour. Téléchargez à nouveau agent.php sur la page Client Agent et remplacez la copie présente sur ce serveur.',
     'profile.agent.rotate_failed' => 'Impossible de renouveler les clés de signature',
     'profile.agent.error_rotate' => 'Impossible de renouveler les clés',
     'profile.delete.desc_permanent' => 'Supprime définitivement ton compte et tous les paramètres Pro associés. Cette action est irréversible.',

@@ -26,10 +26,23 @@ if (!is_file($agentPath) || !is_readable($agentPath)) {
     exit;
 }
 
+// Each download carries the signed-in user's verification key: the installed
+// agent accepts only requests signed with it.
+require_once __DIR__ . '/client/backend/bootstrap.php';
+$keys = clientBackendEnsureUserSigningKeys((int) $_SESSION['pro_user_id']);
+$source = file_get_contents($agentPath);
+$agent = is_array($keys) && is_string($source) ? clientBackendRenderAgentDownload($source, $keys['public_pem']) : null;
+if ($agent === null) {
+    http_response_code(503);
+    echo 'The agent cannot be prepared right now. Please try again later or contact support.';
+    exit;
+}
+
 header('Content-Type: application/octet-stream');
 header('Content-Disposition: attachment; filename="agent.php"');
-header('Content-Length: ' . filesize($agentPath));
+header('Content-Length: ' . strlen($agent));
 header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
 
-readfile($agentPath);
+echo $agent;
 exit;

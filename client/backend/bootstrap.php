@@ -922,7 +922,17 @@ function clientBackendEnsureUserSigningKeys(int $userId): ?array {
     ];
 }
 
-function clientBackendRotateUserSigningKeys(int $userId): ?array {
+/**
+ * Replaces a user's signing key pair. Agents verify every request against the
+ * key they already hold, so each of the user's agents is first told about the
+ * new public key in a request signed with the old private key.
+ *
+ * With $keepIfUnreached (the unattended cron) the old pair stays unless at
+ * least one agent accepted the new one, and ['kept' => true] is returned: a
+ * downloaded agent.php must not stop matching without having been told.
+ * 'agents_failed' counts those that did not accept; they need a new download.
+ */
+function clientBackendRotateUserSigningKeys(int $userId, bool $keepIfUnreached = false): ?array {
     $db = clientBackendGetDb();
     if (!$db || !clientBackendHasDbTable('pro_users')) {
         logMessage('ERROR', 'Cannot rotate signing keys: DB unavailable or pro_users table missing', ['user_id' => $userId]);
@@ -934,7 +944,7 @@ function clientBackendRotateUserSigningKeys(int $userId): ?array {
         return null;
     }
 
-    $select = $db->prepare('SELECT id, agent_signing_key_version FROM pro_users WHERE id = ? LIMIT 1');
+    $select = $db->prepare('SELECT id, agent_signing_private_key_enc, agent_signing_key_version FROM pro_users WHERE id = ? LIMIT 1');
     $select->execute([$userId]);
     $row = $select->fetch(PDO::FETCH_ASSOC);
     if (!is_array($row)) {
@@ -956,26 +966,85 @@ function clientBackendRotateUserSigningKeys(int $userId): ?array {
         return null;
     }
 
-    $update = $db->prepare('UPDATE pro_users SET agent_signing_public_key = ?, agent_signing_private_key_enc = ?, agent_signing_key_version = ?, agent_signing_updated_at = NOW() WHERE id = ?');
-    $update->execute([$pair['public_pem'], $privateEncrypted, $newVersion, $userId]);
-
-    return [
+    $keys = [
         'public_pem' => $pair['public_pem'],
         'private_pem' => $pair['private_pem'],
         'key_id' => 'u' . $userId . 'v' . $newVersion,
     ];
+
+    $oldEncrypted = trim((string) ($row['agent_signing_private_key_enc'] ?? ''));
+    $oldPrivate = $oldEncrypted !== '' ? clientBackendDecryptWithKek($oldEncrypted, $kek) : null;
+    $announced = is_string($oldPrivate) && $oldPrivate !== ''
+        ? clientBackendAnnounceSigningKey($userId, $keys, $oldPrivate)
+        : ['reached' => 0, 'failed' => 0];
+
+    if ($keepIfUnreached && is_string($oldPrivate) && $announced['reached'] === 0) {
+        logMessage('INFO', 'Signing keys kept: no client agent accepted the new key', ['user_id' => $userId, 'agents_failed' => $announced['failed']]);
+        return ['kept' => true, 'agents_reached' => 0, 'agents_failed' => $announced['failed']];
+    }
+
+    $update = $db->prepare('UPDATE pro_users SET agent_signing_public_key = ?, agent_signing_private_key_enc = ?, agent_signing_key_version = ?, agent_signing_updated_at = NOW() WHERE id = ?');
+    $update->execute([$pair['public_pem'], $privateEncrypted, $newVersion, $userId]);
+
+    return $keys + ['agents_reached' => $announced['reached'], 'agents_failed' => $announced['failed']];
 }
 
-function clientBackendBuildWebhookPayload(array $script): array {
+/** Sends the new public key to each configured agent, signed with the old key. */
+function clientBackendAnnounceSigningKey(int $userId, array $newKeys, string $oldPrivatePem): array {
+    $result = ['reached' => 0, 'failed' => 0];
+    foreach (clientBackendGetScriptsForUser($userId) as $script) {
+        if (empty($script['target_host'])) {
+            continue;
+        }
+        $payload = clientBackendBuildWebhookPayload($script, 'update_lists', $newKeys);
+        $sent = clientBackendSendJsonRequest(
+            clientBackendBuildAgentUrl($script, 'update_lists'),
+            $payload,
+            $script,
+            $oldPrivatePem
+        );
+        // Only the agent's own acceptance counts, not any 2xx answer.
+        $accepted = stripos((string) $sent['response_body'], '"status":"ok"') !== false;
+        $result[$accepted ? 'reached' : 'failed']++;
+    }
+
+    return $result;
+}
+
+function clientBackendBuildAgentUrl(array $script, string $action): string {
+    $targetPath = $script['target_path'] ?? '/client/agent/agent.php';
+    return 'https://' . $script['target_host'] . $targetPath . '?script_id=' . urlencode((string) $script['script_id']) . '&action=' . urlencode($action);
+}
+
+/**
+ * agent.php as downloaded by one user, with that user's public key embedded.
+ * Returns null when the config block is not where it is expected.
+ */
+function clientBackendRenderAgentDownload(string $source, string $publicPem): ?string {
+    $line = "'signing_public_key' => " . var_export(trim($publicPem), true) . ',';
+    $rendered = preg_replace_callback(
+        "/'signing_public_key' => '',/",
+        static function () use ($line): string {
+            return $line;
+        },
+        $source,
+        1,
+        $count
+    );
+
+    return is_string($rendered) && $count === 1 && trim($publicPem) !== '' ? $rendered : null;
+}
+
+function clientBackendBuildWebhookPayload(array $script, string $action = 'update_lists', ?array $keys = null): array {
     $ownerId = isset($script['owner_pro_user_id']) ? (int) $script['owner_pro_user_id'] : 0;
-    $signing = $ownerId > 0 ? clientBackendEnsureUserSigningKeys($ownerId) : null;
+    $signing = $keys ?? ($ownerId > 0 ? clientBackendEnsureUserSigningKeys($ownerId) : null);
     $timestamp = gmdate('c');
 
     return [
         'api_version' => '1.0',
         'script_id' => $script['script_id'],
         'timestamp' => $timestamp,
-        'action' => 'update_lists',
+        'action' => $action,
         'data' => [
             'whitelist' => $script['whitelist'] ?? [],
             'blacklist' => $script['blacklist'] ?? [],
@@ -988,18 +1057,21 @@ function clientBackendBuildWebhookPayload(array $script): array {
     ];
 }
 
-function clientBackendBuildWebhookSignature(string $body, array $script): ?string {
-    $ownerId = isset($script['owner_pro_user_id']) ? (int) $script['owner_pro_user_id'] : 0;
-    if ($ownerId <= 0) {
-        return null;
+function clientBackendBuildWebhookSignature(string $body, array $script, ?string $privatePem = null): ?string {
+    if ($privatePem === null) {
+        $ownerId = isset($script['owner_pro_user_id']) ? (int) $script['owner_pro_user_id'] : 0;
+        if ($ownerId <= 0) {
+            return null;
+        }
+
+        $signing = clientBackendEnsureUserSigningKeys($ownerId);
+        if (!is_array($signing)) {
+            return null;
+        }
+        $privatePem = $signing['private_pem'];
     }
 
-    $signing = clientBackendEnsureUserSigningKeys($ownerId);
-    if (!is_array($signing)) {
-        return null;
-    }
-
-    $privateKey = openssl_pkey_get_private($signing['private_pem']);
+    $privateKey = openssl_pkey_get_private($privatePem);
     if ($privateKey === false) {
         return null;
     }
@@ -1076,7 +1148,7 @@ function clientBackendResolveDispatchTarget(string $url): ?array {
     return ['host' => $host, 'port' => $port, 'ip' => $ips[0]];
 }
 
-function clientBackendSendJsonRequest(string $url, array $payload, array $script): array {
+function clientBackendSendJsonRequest(string $url, array $payload, array $script, ?string $privatePem = null): array {
     $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($body === false) {
         return [
@@ -1087,7 +1159,7 @@ function clientBackendSendJsonRequest(string $url, array $payload, array $script
         ];
     }
 
-    $signature = clientBackendBuildWebhookSignature($body, $script);
+    $signature = clientBackendBuildWebhookSignature($body, $script, $privatePem);
     if (!is_string($signature) || $signature === '') {
         return [
             'success' => false,
@@ -1107,15 +1179,25 @@ function clientBackendSendJsonRequest(string $url, array $payload, array $script
         ];
     }
 
+    // A run_cycle answers only when the mail cycle is done.
+    $timeout = ($payload['action'] ?? '') === 'run_cycle' ? 60 : 10;
+
+    // The regression suite (tests/client_agent_test.php) stands in for the network here.
+    if (function_exists('clientBackendTestTransport')) {
+        return clientBackendTestTransport($url, $body, $signature, $target);
+    }
+
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'Accept: application/json', 'X-Client-Webhook-Signature: ' . $signature]);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         // Redirect targets are unvalidated, so don't follow them.
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         // Pin the connection to the IP we just validated so a DNS change
         // between validation and connect time can't redirect the request.
         curl_setopt($ch, CURLOPT_RESOLVE, [$target['host'] . ':' . $target['port'] . ':' . $target['ip']]);
@@ -1139,7 +1221,8 @@ function clientBackendSendJsonRequest(string $url, array $payload, array $script
             'method' => 'POST',
             'header' => "Content-Type: application/json\r\nAccept: application/json\r\nX-Client-Webhook-Signature: {$signature}\r\n",
             'content' => $body,
-            'timeout' => 10,
+            'timeout' => $timeout,
+            'follow_location' => 0,
         ],
     ]);
 
@@ -1202,7 +1285,7 @@ function clientBackendDispatchAndDescribe(string $scriptId, array $updated): arr
     return $script;
 }
 
-function clientBackendDispatchWebhookToScript(string $scriptId): array {
+function clientBackendDispatchWebhookToScript(string $scriptId, string $action = 'update_lists'): array {
     $script = clientBackendGetScript($scriptId);
     if ($script === null) {
         return [
@@ -1220,9 +1303,8 @@ function clientBackendDispatchWebhookToScript(string $scriptId): array {
         ];
     }
 
-    $targetPath = $script['target_path'] ?? '/client/agent/agent.php';
-    $url = 'http://' . $script['target_host'] . $targetPath . '?script_id=' . urlencode($scriptId) . '&action=update_lists';
-    $payload = clientBackendBuildWebhookPayload($script);
+    $url = clientBackendBuildAgentUrl($script, $action);
+    $payload = clientBackendBuildWebhookPayload($script, $action);
     $result = clientBackendSendJsonRequest($url, $payload, $script);
 
     // Record the outcome on this one row only, re-read under lock so list edits
@@ -1249,6 +1331,14 @@ function clientBackendDispatchWebhookToScript(string $scriptId): array {
         'error' => $result['error'],
         'payload' => $payload,
     ];
+}
+
+/**
+ * Asks the agent on the user's server to run a cycle. Mail is only ever
+ * processed there, never on this server.
+ */
+function clientBackendRunCycle(string $scriptId): array {
+    return clientBackendDispatchWebhookToScript($scriptId, 'run_cycle');
 }
 
 function clientBackendRunPendingSyncForScript(string $scriptId): array {

@@ -94,7 +94,7 @@ $userEmail = $_SESSION['pro_user_email'] ?? '';
 
                 <div class="ms-article ms-agent__article">
                     <ol>
-                        <li>Upload <code>agent.php</code> and <code>install.php</code> to your server.</li>
+                        <li>Upload <code>agent.php</code> and <code>install.php</code> to your server. Your download of <code>agent.php</code> carries your verification key, and syncs need HTTPS on your server.</li>
                         <li>Run the installer over SSH: <code>php install.php --install</code></li>
                         <li>The installer saves its private files outside your web root, so no environment variable is needed on most hosts.</li>
                         <li>Come back here and press <strong>Run cycle</strong>.</li>

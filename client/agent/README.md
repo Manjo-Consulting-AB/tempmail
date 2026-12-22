@@ -16,7 +16,14 @@ If you want a non-technical setup walkthrough, use:
 
 ## Current behavior
 
-The agent will accept webhook updates, verify them with the shared secret, save the new settings to disk and then run its normal cycle if requested.
+- `agent.php` is downloaded from the Client Agent page while signed in. The download carries your public verification key; a copy without it refuses every sync.
+- Over the web only a `POST` signed with that key does anything. A `GET` answers `{"status":"ready"}`. A sync saves settings; a signed `run_cycle` request (the "Run cycle" button) also runs a cycle.
+- From the command line or cron, `php agent.php [script_id]` runs a cycle.
+- Only a script id set up by `install.php` is served.
+- Until settings have been synced the agent is in dry run and applies no age limit.
+- A synced list replaces the stored one, also when it is empty.
+- A new signing key is accepted only in a request signed with the key the agent already holds. If the agent could not be reached when the key was rotated, download `agent.php` again and re-run `php install.php --install`.
+- The server must accept HTTPS with a valid certificate; syncs are not sent over plain HTTP.
 
 ## Deployment mode
 

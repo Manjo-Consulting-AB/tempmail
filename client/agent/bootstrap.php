@@ -7,10 +7,29 @@ if (!defined('CLIENT_AGENT_BOOTSTRAPPED')) {
     define('CLIENT_AGENT_ROOT', __DIR__);
 }
 
+function clientAgentGetEmbeddedConfig(): array {
+    global $clientAgentEmbeddedConfig;
+    return is_array($clientAgentEmbeddedConfig) ? $clientAgentEmbeddedConfig : [];
+}
+
+function clientAgentGetEmbeddedPrivateRoot(): string {
+    $value = clientAgentGetEmbeddedConfig()['private_root'] ?? '';
+    return is_string($value) ? trim($value) : '';
+}
+
+function clientAgentGetEmbeddedDefaultScriptId(): string {
+    $value = clientAgentGetEmbeddedConfig()['default_script_id'] ?? '';
+    return is_string($value) ? trim($value) : '';
+}
+
 function clientAgentGetPrivateRoot(): string {
     $env = getenv('CLIENT_AGENT_PRIVATE_ROOT');
     if (is_string($env) && trim($env) !== '') {
         return trim($env);
+    }
+
+    if (clientAgentGetEmbeddedPrivateRoot() !== '') {
+        return clientAgentGetEmbeddedPrivateRoot();
     }
 
     $documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? '';
@@ -47,8 +66,8 @@ function clientAgentLoadSettings(string $scriptId): array {
             'whitelist' => [],
             'blacklist' => [],
             'spam_filters' => [],
-            'greylist_days' => 30,
-            'dry_run' => false,
+            'greylist_days' => 0,
+            'dry_run' => true,
             'logging_enabled' => true,
             'last_run' => null,
         ];
@@ -95,9 +114,6 @@ function clientAgentVerifyWebhookSignature(string $body, string $headerSignature
     }
 
     $verified = openssl_verify($body, $signature, $publicKey, OPENSSL_ALGO_SHA256) === 1;
-    if (is_resource($publicKey) || $publicKey instanceof OpenSSLAsymmetricKey) {
-        openssl_free_key($publicKey);
-    }
 
     return $verified;
 }
@@ -133,6 +149,48 @@ function clientAgentLoadLocalConfigMap(): array {
 
     $data = json_decode($json, true);
     return is_array($data) ? $data : [];
+}
+
+function clientAgentGetEmbeddedPublicKey(): string {
+    $value = clientAgentGetEmbeddedConfig()['signing_public_key'] ?? '';
+    return is_string($value) ? trim($value) : '';
+}
+
+function clientAgentIsValidScriptId($scriptId): bool {
+    return is_string($scriptId) && preg_match('/\A[a-z0-9]{6,64}\z/', $scriptId) === 1;
+}
+
+/** Only an id the installer has set up on this server is served. */
+function clientAgentIsInstalledScriptId($scriptId): bool {
+    if (!clientAgentIsValidScriptId($scriptId)) {
+        return false;
+    }
+
+    // Set up by install.php, or by hand as client-agent-<id>.local.php.
+    return $scriptId === clientAgentGetEmbeddedDefaultScriptId()
+        || array_key_exists($scriptId, clientAgentLoadLocalConfigMap())
+        || is_file(rtrim(clientAgentGetPrivateRoot(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'client-agent-' . $scriptId . '.local.php');
+}
+
+/**
+ * The key a request must be signed with: the one embedded in agent.php at
+ * download time, or a successor that was announced in a request signed by it.
+ * A successor is bound to the embedded key it descends from, so a freshly
+ * downloaded agent.php takes precedence over older stored state.
+ */
+function clientAgentGetPinnedPublicKey(array $settings): string {
+    $embedded = clientAgentGetEmbeddedPublicKey();
+    if ($embedded === '') {
+        return '';
+    }
+
+    $successor = $settings['signing_public_key'] ?? null;
+    if (is_string($successor) && trim($successor) !== ''
+        && ($settings['signing_key_anchor'] ?? null) === hash('sha256', $embedded)) {
+        return trim($successor);
+    }
+
+    return $embedded;
 }
 
 function clientAgentGetLocalConfigPath(?string $scriptId = null): ?string {
@@ -284,92 +342,95 @@ function clientAgentLoadEncryptedLocalImapSettings(?string $scriptId = null): ar
     ];
 }
 
-function clientAgentHandleWebhook(string $scriptId, array $payload, string $rawBody = ''): array {
+function clientAgentRejectWebhook(string $scriptId, string $message, int $httpStatus = 401): array {
+    return [
+        'status' => 'error',
+        'script_id' => clientAgentIsValidScriptId($scriptId) ? $scriptId : null,
+        'action' => null,
+        'message' => $message,
+        'http_status' => $httpStatus,
+    ];
+}
+
+function clientAgentHandleWebhook(string $scriptId, string $rawBody, string $signature): array {
+    if (!clientAgentIsInstalledScriptId($scriptId)) {
+        return clientAgentRejectWebhook($scriptId, 'Unknown script id', 403);
+    }
+
     $settings = clientAgentLoadSettings($scriptId);
-    $data = $payload['data'] ?? [];
-    $action = $payload['action'] ?? 'update_lists';
-
-    $receivedSignature = isset($payload['signature']) && is_string($payload['signature']) ? $payload['signature'] : '';
-    if ($receivedSignature === '') {
-        return [
-            'status' => 'error',
-            'script_id' => $scriptId,
-            'action' => $action,
-            'message' => 'Missing webhook signature',
-        ];
-    }
-
-    $publicKeyPem = '';
-    if (isset($data['signing_public_key']) && is_string($data['signing_public_key']) && trim($data['signing_public_key']) !== '') {
-        $publicKeyPem = trim($data['signing_public_key']);
-        $settings['signing_public_key'] = $publicKeyPem;
-    } elseif (isset($settings['signing_public_key']) && is_string($settings['signing_public_key'])) {
-        $publicKeyPem = trim($settings['signing_public_key']);
-    }
-
+    $publicKeyPem = clientAgentGetPinnedPublicKey($settings);
     if ($publicKeyPem === '') {
-        return [
-            'status' => 'error',
-            'script_id' => $scriptId,
-            'action' => $action,
-            'message' => 'Missing signing public key',
-        ];
+        return clientAgentRejectWebhook($scriptId, 'No verification key installed. Download agent.php again.', 403);
     }
 
+    // Nothing in the body is read before its signature has been verified.
+    if ($rawBody === '' || !clientAgentVerifyWebhookSignature($rawBody, $signature, $publicKeyPem)) {
+        return clientAgentRejectWebhook($scriptId, 'Invalid webhook signature');
+    }
+
+    $payload = json_decode($rawBody, true);
+    if (!is_array($payload)) {
+        return clientAgentRejectWebhook($scriptId, 'Invalid JSON payload', 400);
+    }
     if (!clientAgentIsWebhookTimestampFresh($payload)) {
-        return [
-            'status' => 'error',
-            'script_id' => $scriptId,
-            'action' => $action,
-            'message' => 'Webhook timestamp is invalid or too old',
-        ];
+        return clientAgentRejectWebhook($scriptId, 'Webhook timestamp is invalid or too old');
+    }
+    if (($payload['script_id'] ?? null) !== $scriptId) {
+        return clientAgentRejectWebhook($scriptId, 'Webhook is for another script id', 403);
     }
 
-    $bodyForVerification = trim($rawBody) !== '' ? $rawBody : (json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '');
-    if (!clientAgentVerifyWebhookSignature($bodyForVerification, $receivedSignature, $publicKeyPem)) {
-        return [
-            'status' => 'error',
-            'script_id' => $scriptId,
-            'action' => $action,
-            'message' => 'Invalid webhook signature',
-        ];
+    $action = $payload['action'] ?? 'update_lists';
+    if ($action !== 'update_lists' && $action !== 'run_cycle') {
+        return clientAgentRejectWebhook($scriptId, 'Unsupported action', 400);
     }
+
+    $sentAt = (int) strtotime((string) $payload['timestamp']);
+    $bodyHash = hash('sha256', $rawBody);
+    $seen = is_array($settings['accepted_requests'] ?? null) ? $settings['accepted_requests'] : [];
+    if (isset($seen[$bodyHash])) {
+        return ['status' => 'ok', 'script_id' => $scriptId, 'action' => $action, 'message' => 'Already applied', 'duplicate' => true];
+    }
+    if ($sentAt < (int) ($settings['accepted_timestamp'] ?? 0)) {
+        return clientAgentRejectWebhook($scriptId, 'A newer webhook has already been applied', 409);
+    }
+
+    $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
 
     if (isset($data['imap_server']) || isset($data['imap_user']) || isset($data['imap_password'])) {
         clientAgentLog($scriptId, 'Ignored IMAP credentials in webhook payload. Credentials must be local and encrypted.');
     }
 
-    if (!empty($data['whitelist'])) {
-        $settings['whitelist'] = array_values(array_unique($data['whitelist']));
-    }
-    if (!empty($data['blacklist'])) {
-        $settings['blacklist'] = array_values(array_unique($data['blacklist']));
-    }
-        if (isset($data['spam_filters']) && is_array($data['spam_filters'])) {
-            $normalized = [];
-            foreach ($data['spam_filters'] as $rule) {
-                if (!is_array($rule)) {
-                    continue;
-                }
-                $pattern = trim((string) ($rule['pattern'] ?? ''));
-                $type = isset($rule['type']) && strtolower((string) $rule['type']) === 'regex' ? 'regex' : 'text';
-                $caseInsensitive = !empty($rule['case_insensitive']);
-                if ($pattern === '' || strlen($pattern) > 512) {
-                    continue;
-                }
-                if ($type === 'regex' && !clientAgentIsSafeRegexPattern($pattern, $caseInsensitive)) {
-                    continue;
-                }
-                $normalized[] = [
-                    'rule_id' => isset($rule['rule_id']) ? (string) $rule['rule_id'] : 'r_' . bin2hex(random_bytes(8)),
-                    'type' => $type,
-                    'scope' => isset($rule['scope']) && in_array((string) $rule['scope'], ['subject', 'body', 'from', 'any'], true) ? (string) $rule['scope'] : 'any',
-                    'pattern' => $pattern,
-                    'case_insensitive' => $caseInsensitive,
-                ];
-            }
-            $settings['spam_filters'] = $normalized;
+    // A list that is present replaces the stored one, also when it is empty.
+    foreach (['whitelist', 'blacklist'] as $listName) {
+        if (isset($data[$listName]) && is_array($data[$listName])) {
+            $settings[$listName] = array_values(array_unique(array_filter($data[$listName], 'is_string')));
         }
+    }
+    if (isset($data['spam_filters']) && is_array($data['spam_filters'])) {
+        $normalized = [];
+        foreach ($data['spam_filters'] as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+            $pattern = trim((string) ($rule['pattern'] ?? ''));
+            $type = isset($rule['type']) && strtolower((string) $rule['type']) === 'regex' ? 'regex' : 'text';
+            $caseInsensitive = !empty($rule['case_insensitive']);
+            if ($pattern === '' || strlen($pattern) > 512) {
+                continue;
+            }
+            if ($type === 'regex' && !clientAgentIsSafeRegexPattern($pattern, $caseInsensitive)) {
+                continue;
+            }
+            $normalized[] = [
+                'rule_id' => isset($rule['rule_id']) ? (string) $rule['rule_id'] : 'r_' . bin2hex(random_bytes(8)),
+                'type' => $type,
+                'scope' => isset($rule['scope']) && in_array((string) $rule['scope'], ['subject', 'body', 'from', 'any'], true) ? (string) $rule['scope'] : 'any',
+                'pattern' => $pattern,
+                'case_insensitive' => $caseInsensitive,
+            ];
+        }
+        $settings['spam_filters'] = $normalized;
+    }
     if (isset($data['greylist_days'])) {
         $settings['greylist_days'] = (int) $data['greylist_days'];
     }
@@ -379,6 +440,22 @@ function clientAgentHandleWebhook(string $scriptId, array $payload, string $rawB
     if (isset($data['signing_key_id']) && is_string($data['signing_key_id']) && trim($data['signing_key_id']) !== '') {
         $settings['signing_key_id'] = trim($data['signing_key_id']);
     }
+
+    // A successor key: this request has been verified against the pinned one.
+    $successor = isset($data['signing_public_key']) && is_string($data['signing_public_key']) ? trim($data['signing_public_key']) : '';
+    if ($successor !== '' && $successor !== $publicKeyPem && openssl_pkey_get_public($successor) !== false) {
+        $settings['signing_public_key'] = $successor;
+        $settings['signing_key_anchor'] = hash('sha256', clientAgentGetEmbeddedPublicKey());
+        clientAgentLog($scriptId, 'Verification key replaced');
+    }
+
+    // Accepted requests are remembered for as long as their timestamp is valid.
+    $seen = array_filter($seen, static function ($time): bool {
+        return (int) $time >= time() - 600;
+    });
+    $seen[$bodyHash] = $sentAt;
+    $settings['accepted_requests'] = $seen;
+    $settings['accepted_timestamp'] = $sentAt;
 
     $settings['last_run'] = gmdate('c');
     clientAgentSaveSettings($scriptId, $settings);
@@ -487,7 +564,7 @@ function clientAgentIsSafeRegexPattern(string $pattern, bool $caseInsensitive = 
             }
         }
 
-    $greylistDays = (int) ($settings['greylist_days'] ?? 30);
+    $greylistDays = (int) ($settings['greylist_days'] ?? 0);
     if ($greylistDays > 0) {
         $cutoff = strtotime('-' . $greylistDays . ' days');
         return $receivedAt < $cutoff;
@@ -579,6 +656,16 @@ function clientAgentExtractSenderEmail($header): string {
         return substr($body, 0, 12000);
     }
 
+/** Re-reads before writing, so a sync that arrived during the cycle is kept. */
+function clientAgentTouchLastRun(string $scriptId): void {
+    $settings = clientAgentLoadSettings($scriptId);
+    if ($settings === []) {
+        return;
+    }
+    $settings['last_run'] = gmdate('c');
+    clientAgentSaveSettings($scriptId, $settings);
+}
+
 function clientAgentRunCycle(string $scriptId): array {
     $settings = clientAgentLoadSettings($scriptId);
     clientAgentLog($scriptId, 'Agent cycle started');
@@ -593,8 +680,7 @@ function clientAgentRunCycle(string $scriptId): array {
 
     $imapConnection = clientAgentConnectImap($scriptId, $settings);
     if (!$imapConnection['success']) {
-        $settings['last_run'] = gmdate('c');
-        clientAgentSaveSettings($scriptId, $settings);
+        clientAgentTouchLastRun($scriptId);
         clientAgentLog($scriptId, 'IMAP_ERROR: ' . $imapConnection['error']);
         return [
             'status' => 'error',
@@ -609,8 +695,7 @@ function clientAgentRunCycle(string $scriptId): array {
     $imapHandle = $imapConnection['connection'];
     $messageIds = @imap_search($imapHandle, 'ALL');
     if (!is_array($messageIds) || $messageIds === []) {
-        $settings['last_run'] = gmdate('c');
-        clientAgentSaveSettings($scriptId, $settings);
+        clientAgentTouchLastRun($scriptId);
         return [
             'status' => 'ok',
             'script_id' => $scriptId,
@@ -654,8 +739,7 @@ function clientAgentRunCycle(string $scriptId): array {
 
     @imap_close($imapHandle);
 
-    $settings['last_run'] = gmdate('c');
-    clientAgentSaveSettings($scriptId, $settings);
+    clientAgentTouchLastRun($scriptId);
 
     return [
         'status' => 'ok',

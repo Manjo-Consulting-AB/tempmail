@@ -482,7 +482,7 @@ try {
                 }
 
                 logMessage('INFO', 'Rotated client signing keys', ['user_id' => $userId, 'key_id' => $keys['key_id'] ?? null]);
-                send_json(['success' => true, 'message' => t('profile.agent.rotated'), 'key_id' => $keys['key_id'] ?? null]);
+                send_json(['success' => true, 'message' => t(empty($keys['agents_failed']) ? 'profile.agent.rotated' : 'profile.agent.rotated_partial'), 'key_id' => $keys['key_id'] ?? null]);
             } catch (Exception $e) {
                 logMessage('ERROR', 'Failed rotating client signing keys', ['error' => $e->getMessage(), 'user_id' => $userId]);
                 send_json(['success' => false, 'error' => t('profile.agent.error_rotate')]);
