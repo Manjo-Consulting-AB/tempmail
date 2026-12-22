@@ -1,7 +1,6 @@
 <?php
 
 require_once __DIR__ . '/bootstrap.php';
-require_once __DIR__ . '/../agent/bootstrap.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
@@ -240,8 +239,13 @@ if (($segments[0] ?? '') === 'api' && ($segments[1] ?? '') === 'mailfilter' && (
     }
 
     if ($method === 'POST' && ($segments[3] ?? '') === 'run-cycle') {
-        $result = clientAgentRunCycle($scriptId);
-        echo json_encode(['status' => 'ok', 'result' => $result]);
+        $result = clientBackendRunCycle($scriptId);
+        if (($result['status'] ?? '') !== 'sent') {
+            http_response_code(502);
+            echo json_encode(['status' => 'warning', 'message' => $result['message'] ?? 'The agent could not be asked to run. Please check the target host.']);
+            exit;
+        }
+        echo json_encode(['status' => 'ok']);
         exit;
     }
 

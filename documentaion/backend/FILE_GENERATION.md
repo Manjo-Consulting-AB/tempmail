@@ -39,8 +39,8 @@ function generate_settings_template($script_id, $public_key_pem) {
         ],
 
         "greylist" => [
-            "enabled" => true,
-            "days" => 30
+            "enabled" => false,
+            "days" => 0
         ],
 
         "runtime" => [

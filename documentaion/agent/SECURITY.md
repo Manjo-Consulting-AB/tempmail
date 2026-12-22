@@ -1,5 +1,18 @@
 # SECURITY.md - Säkerhetsanalys
 
+## Nuvarande implementation (gäller före exemplen nedan)
+
+Gäller `client/agent/agent.php`; resten av dokumentet är ursprunglig design.
+
+- Den publika verifieringsnyckeln bäddas in i `agent.php` vid nedladdningen. En nyckel i ett anrop gäller aldrig av sig själv; en ny nyckel tas bara emot i ett anrop signerat med den nuvarande.
+- Signaturen ligger i headern `X-Client-Webhook-Signature` och räknas på den råa bodyn. Tidsstämpeln får skilja högst 10 minuter, får inte vara äldre än senast godkända anrop, och samma anrop tillämpas bara en gång.
+- `script_id` ska matcha `^[a-z0-9]{6,64}$` och vara installerat.
+- `GET` gör ingenting. Cykeln startas från CLI/cron eller av ett signerat `run_cycle`.
+- Utan synkade inställningar: dry run och ingen åldersradering.
+- Backend skickar endast över HTTPS.
+
+---
+
 ## Hot-Modell
 
 ### Vad skyddar vi emot?

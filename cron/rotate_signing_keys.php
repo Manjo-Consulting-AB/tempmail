@@ -85,8 +85,10 @@ foreach ($userIds as $userIdValue) {
             }
         }
 
-        $keys = clientBackendRotateUserSigningKeys($userId);
-        if (is_array($keys)) {
+        $keys = clientBackendRotateUserSigningKeys($userId, true);
+        if (is_array($keys) && !empty($keys['kept'])) {
+            $skipped++;
+        } elseif (is_array($keys)) {
             $rotated++;
         } else {
             $failed++;

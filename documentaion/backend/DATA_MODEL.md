@@ -14,7 +14,7 @@ Ett rad per script_id (= ett mailkonto hos en användare).
 | `rsa_private_key` | TEXT, ENCRYPTED AT REST | Privat RSA-nyckel (ALDRIG exponerad via API) |
 | `target_host` | VARCHAR(255) | Domän/URL där scriptet är installerat, t.ex. "manjo.se" |
 | `target_path` | VARCHAR(255) | Sökväg till scriptet, t.ex. "/mailfilter_abc123xyz.php" |
-| `greylist_days` | INT, DEFAULT 30 | Antal dagar innan grålistad mail raderas |
+| `greylist_days` | INT, DEFAULT 0 | Mail äldre än så många dagar RADERAS; 0 = av (standard) |
 | `created_at` | DATETIME | |
 | `updated_at` | DATETIME | |
 | `last_webhook_sent_at` | DATETIME, NULLABLE | Senaste lyckade webhook |

@@ -1,5 +1,11 @@
 # WEBHOOK_SENDER.md - Signering & Utskick av Webhooks
 
+## Nuvarande implementation (gäller före exemplen nedan)
+
+Se `client/backend/bootstrap.php`: anrop går endast över HTTPS med TLS-verifiering och låst IP, signaturen skickas i headern `X-Client-Webhook-Signature`, och "Run cycle" skickar `action: run_cycle` till användarens agent (ingen mailcykel körs hos manjo.me).
+
+---
+
 ## Syfte
 
 Beskriver hur manjo.me ska konstruera, signera och skicka webhook-anrop till användarens script (`mailfilter_{script_id}.php?action=update_lists`). Mottagarsidans verifieringslogik finns redan implementerad (se tidigare levererad `API_SPECIFICATION.md` och `PHP_FUNCTIONS.md`) — detta dokument beskriver bara sändar-sidan.
