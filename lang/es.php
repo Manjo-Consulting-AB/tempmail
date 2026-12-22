@@ -427,7 +427,6 @@ return [
     'auth.error.session_expired'          => 'La sesión ha caducado. Vuelve a iniciar sesión.',
     'auth.error.incorrect_code'           => 'Código incorrecto',
     'auth.error.unknown_action'           => 'Solicitud desconocida',
-    'auth.message.voucher_redeemed'       => 'Código canjeado correctamente',
     'auth.message.check_email'            => 'Revisa tu correo para terminar de crear tu cuenta',
     'auth.confirm.title' => 'Confirma tu contraseña',
     'auth.confirm.sub' => 'Escribe la contraseña que elegiste al registrarte. Empezará a funcionar cuando la confirmes aquí.',

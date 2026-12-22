@@ -155,13 +155,5 @@ $r = row($pdo, $email);
 check('E7. the link verifies it and the password signs in', $r['email_verified_at'] !== null && signsIn($email, 'last-password'));
 check('E8. the claim is recorded then, and the voucher time is untouched', (int) $pdo->query('SELECT COUNT(*) FROM pro_trial_claims')->fetchColumn() === 1 && $r['pro_expires_at'] === $expires);
 
-// F. The redeem_voucher endpoint creating an account.
-$pdo = freshDb($root);
-request('pro_auth.php', ['method' => 'POST', 'post' => ['action' => 'redeem_voucher', 'email' => $email, 'code' => 'GOODCODE']]);
-$t = lastToken();
-check('F1. it creates an unverified account and mails a link', row($pdo, $email)['email_verified_at'] === null && $t !== '');
-openLink($t);
-check('F2. which verifies on opening, with nothing to type', row($pdo, $email)['email_verified_at'] !== null);
-
 echo $failures === 0 ? "\nAll checks passed.\n" : "\n{$failures} check(s) FAILED.\n";
 exit($failures === 0 ? 0 : 1);

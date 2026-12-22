@@ -2180,16 +2180,12 @@ check('/sv/pro_login.php with only English enabled renders no page (302)', ms_au
 
 // pro_auth.php answers: English fixtures, then the Swedish string per case.
 $authSvKey = [
+    'login_link.bad_origin' => 'auth.error.bad_origin',
     'login_link.invalid_email' => 'auth.error.invalid_email',
-    'voucher.redeemed' => 'auth.message.voucher_redeemed',
-    'voucher.invalid_email' => 'voucher.error.invalid_email',
     'voucher.invalid_code_format' => 'voucher.error.invalid_code_format',
-    'voucher.invalid_or_expired_code' => 'voucher.error.invalid_or_expired_code',
     'voucher.code_not_active' => 'voucher.error.code_not_active',
     'voucher.code_expired' => 'voucher.error.code_expired',
     'voucher.code_fully_redeemed' => 'voucher.error.code_fully_redeemed',
-    'voucher.domain_not_allowed' => 'voucher.error.domain_not_allowed',
-    'voucher.already_redeemed' => 'voucher.error.already_redeemed',
     'voucher.already_lifetime' => 'voucher.error.already_lifetime',
     'voucher.redemption_failed' => 'voucher.error.redemption_failed',
     'register.suspicious' => 'auth.error.invalid_request',
@@ -2200,6 +2196,8 @@ $authSvKey = [
     'register.voucher_required' => 'auth.error.voucher_required',
     'register.unavailable' => 'auth.error.registration_unavailable',
     'register.check_email' => 'auth.message.check_email',
+    'register.pro_code' => 'auth.message.check_email',
+    'register.bad_origin' => 'auth.error.bad_origin',
     'register.pro_bad_code' => 'voucher.error.invalid_or_expired_code',
     'password.bad_origin' => 'auth.error.bad_origin',
     'password.invalid_request' => 'auth.error.invalid_request',
@@ -2288,10 +2286,6 @@ same('locale: one registered with X-MS-Locale en has NULL (English is never reco
 [$db] = ms_auth_probe_db($authProbe, function ($pdo) { $pdo->exec("INSERT INTO vouchers (code, duration_days, max_uses) VALUES ('GOODCODE', 30, 5)"); });
 $authRequest('pro_auth.php', ['method' => 'POST', 'post' => ['action' => 'register_account', 'plan' => 'pro', 'code' => 'GOODCODE'] + $regPost], $db, 'sv');
 same('locale: an account created by a voucher from a Swedish page has locale sv', 'sv', $localeOf($db, 'newbie@example.com'));
-[$db] = ms_auth_probe_db($authProbe, function ($pdo) { $pdo->exec("INSERT INTO vouchers (code, duration_days, max_uses) VALUES ('GOODCODE', 30, 5)"); });
-$authRequest('pro_auth.php', ['method' => 'POST', 'post' => ['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']], $db, 'sv');
-same('locale: redeem_voucher creating an account from a Swedish page has locale sv', 'sv', $localeOf($db, 'fresh@example.com'));
-
 $loginPost = ['action' => 'password_login', 'email' => 'alice@example.com', 'password' => 'correct-horse'];
 [$db] = ms_auth_probe_db($authProbe);
 $r = $authRequest('pro_auth.php', ['method' => 'POST', 'post' => $loginPost], $db, 'sv');

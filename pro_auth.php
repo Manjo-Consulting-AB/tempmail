@@ -419,8 +419,8 @@ function proAuthRecordLocale($userId): void {
 
 /**
  * Löser in en voucherkod för en e-postadress. Skapar kontot om det inte finns,
- * annars förlängs pro_expires_at. Delas av redeem_voucher-endpointet och
- * registreringsflödet — se documentaion/ACCOUNT_TIERS.md §4.
+ * annars förlängs pro_expires_at. Delas av registreringsflödet och
+ * upgrade_with_voucher i pro_profile.php — se documentaion/ACCOUNT_TIERS.md §4.
  *
  * @return array ['success' => bool, 'error_code' => string|null, 'user_id' => int|null]
  *               plus 'created' => bool on success (a new, still unverified account)
@@ -621,6 +621,11 @@ if (function_exists('i18nUseAppLocale')) {
 
 // Endpoint: begär inloggningslänk
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_login_link') {
+    if (!requireSameOriginRequest()) {
+        logMessage('WARNING', 'Rejected cross-origin request_login_link request');
+        echo json_encode(['success' => false, 'error' => t('auth.error.bad_origin')]);
+        exit;
+    }
     $email = trim($_POST['email'] ?? '');
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         echo json_encode(['success' => false, 'error' => t('auth.error.invalid_email')]);
@@ -720,33 +725,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// Endpoint: redeem voucher
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'redeem_voucher') {
-    $email = trim($_POST['email'] ?? '');
-    $code = trim($_POST['code'] ?? '');
-
-    $result = redeemVoucherForEmail($email, $code);
-
-    if ($result['success']) {
-        // A new account is unverified and gets no login link until this one is opened.
-        if ($result['created']) {
-            sendVerificationEmail($email, createLoginToken($result['user_id']), (int) $result['user_id']);
-        }
-        echo json_encode(['success' => true, 'message' => t('auth.message.voucher_redeemed')]);
-    } else {
-        // False positive: Semgrep's taint tracking marks this tainted purely
-        // because $email/$code (from $_POST) were passed into
-        // redeemVoucherForEmail() above, not because any of the echoed text
-        // is influenced by user input. voucherRedemptionErrorMessage() only
-        // ever returns one of the fixed literals from its hardcoded lookup
-        // table (see its definition) - $result['error_code'] can only be one
-        // of the VOUCHER_ERROR_* constants, never arbitrary user input.
-        // nosemgrep: php.lang.security.injection.echoed-request.echoed-request
-        echo json_encode(['success' => false, 'error' => t(voucherRedemptionErrorKey($result['error_code']))]);
-    }
-    exit;
-}
-
 // Endpoint: självbetjäningsregistrering (Regular eller Pro-med-voucherkod).
 // Se documentaion/ACCOUNT_TIERS.md §4 - detta är designunderlaget för allt
 // nedan. Svaret måste vara byte-identiskt oavsett om ett nytt konto skapades,
@@ -756,6 +734,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // e-post, för kort/olika lösenord) och voucherfel, som handlar om vad
 // användaren skrev, inte om vilka konton som finns.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'register_account') {
+    if (!requireSameOriginRequest()) {
+        logMessage('WARNING', 'Rejected cross-origin register_account request');
+        echo json_encode(['success' => false, 'error' => t('auth.error.bad_origin')]);
+        exit;
+    }
     // 1. Vitlista plan. Okänt värde -> 'regular'.
     $plan = $_POST['plan'] ?? 'regular';
     if (!in_array($plan, ['regular', 'pro'], true)) {
@@ -956,8 +939,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         if (!$result['success']) {
             // Voucherfel handlar om vad användaren skrev, inte om kontots
             // existens (se filens topkommentar) - riktigt felmeddelande OK.
-            // Samma falska positiv som vid redeem_voucher-endpointet ovan -
-            // se kommentaren där för motivering.
+            // False positive: Semgrep's taint tracking marks this tainted
+            // only because $email/$code (from $_POST) were passed into
+            // redeemVoucherForEmail(). The echoed text is one of the fixed
+            // catalog entries voucherRedemptionErrorKey() maps the
+            // VOUCHER_ERROR_* constants to, never user input.
             // nosemgrep: php.lang.security.injection.echoed-request.echoed-request
             echo json_encode(['success' => false, 'error' => t(voucherRedemptionErrorKey($result['error_code']))]);
             exit;

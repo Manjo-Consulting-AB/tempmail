@@ -718,8 +718,10 @@ ms_test_check('F30. ... the account is created, Pro, with the address pair writt
 ms_test_check('F31. ... with thirty days of Pro', abs(round((strtotime((string) $newbie['pro_expires_at']) - $now) / 86400) - 30) <= 1);
 ms_test_same('F32. ... and the voucher is used up', 1, (int) voucherTestRow($pdo, $v6Id)['current_uses']);
 
-// --- what the redemptions view shows --------------------------------------
+$res = voucherTestRedeem($probe, $db, 'someone@manjo.me', (string) voucherCreate($pdo, ['duration_days' => 30, 'max_uses' => 1], $admin)['voucher']['code'], $piiEnv);
+ms_test_same('F33. a new account at the service domain is refused', 'domain_not_allowed', $res['error_code'] ?? null);
 
+// --- what the redemptions view shows --------------------------------------
 $r = voucherRedemptions($pdo, $v1Id);
 ms_test_same('F25. two redemptions are listed', 2, count($r['redemptions'] ?? []));
 ms_test_same('F26. each row is exactly user_id + redeemed_at (never an address)',

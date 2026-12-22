@@ -1048,6 +1048,8 @@ function handleBlockedVisitor(array $blockInfo): void {
  * - 1-2 försök: Logga i ip_blacklist
  * - 3+ försök: Blockera i 24 timmar
  * - 10+ försök: Permanent blockering
+ * Räknaren börjar om på 1 när radens last_activity är äldre än 7 dagar
+ * (mätt med databasens klocka); permanenta rader berörs inte.
  * 
  * @param string $ip IP-adress att flagga
  * @param string $reason Anledning till flaggning
@@ -1070,16 +1072,43 @@ function flagMaliciousActivity(string $ip, string $reason, ?PDO $pdoConnection =
     $TEMP_BLOCK_THRESHOLD = 3;    // Försök innan tillfällig blockering
     $PERMANENT_THRESHOLD = 10;     // Försök innan permanent blockering
     $TEMP_BLOCK_HOURS = 24;        // Timmar för tillfällig blockering
+    $RESET_AFTER_DAYS = 7;         // Lugn period efter vilken räknaren börjar om
+    // Håller `reason` inom en VARCHAR(255); det nyaste behålls.
+    $limitReason = static fn(string $text): string => mb_substr($text, -255, null, 'UTF-8');
     
     try {
         // Kontrollera om IP:n redan finns
-        $stmt = $db->prepare("SELECT id, attempts, is_permanent FROM ip_blacklist WHERE ip_address = ?");
+        $stmt = $db->prepare("SELECT id, attempts, is_permanent, reason, blocked_until, last_activity, NOW() AS db_now FROM ip_blacklist WHERE ip_address = ?");
         $stmt->execute([$ip]);
         $existing = $stmt->fetch(PDO::FETCH_ASSOC);
         
-        if ($existing) {
+        // Båda tiderna kommer från databasen, så skillnaden påverkas inte av
+        // att PHP och databasen kan ha olika tidszon.
+        $stale = $existing
+            && !(int)$existing['is_permanent']
+            && $existing['last_activity'] !== null
+            && strtotime($existing['db_now']) - strtotime($existing['last_activity']) > $RESET_AFTER_DAYS * 86400;
+
+        if ($stale) {
+            // En blockering som redan löpt ut nollställs, en som fortfarande gäller behålls.
+            $blockedUntil = $existing['blocked_until'];
+            if ($blockedUntil !== null && strtotime($blockedUntil) <= strtotime($existing['db_now'])) {
+                $blockedUntil = null;
+            }
+            $stmt = $db->prepare("
+                UPDATE ip_blacklist 
+                SET attempts = 1, 
+                    reason = ?,
+                    blocked_until = ?,
+                    last_activity = NOW()
+                WHERE id = ?
+            ");
+            $stmt->execute([$limitReason($reason), $blockedUntil, $existing['id']]);
+            error_log("Ny IP {$ip} flaggad. Anledning: {$reason}");
+        } elseif ($existing) {
             // IP finns redan - uppdatera
             $newAttempts = (int)$existing['attempts'] + 1;
+            $newReason = $limitReason((string)$existing['reason'] . ' | ' . $reason);
             
             // Avgör blockeringsstatus baserat på nya antalet försök
             if ($newAttempts >= $PERMANENT_THRESHOLD) {
@@ -1087,13 +1116,13 @@ function flagMaliciousActivity(string $ip, string $reason, ?PDO $pdoConnection =
                 $stmt = $db->prepare("
                     UPDATE ip_blacklist 
                     SET attempts = ?, 
-                        reason = CONCAT(reason, ' | ', ?),
+                        reason = ?,
                         is_permanent = 1,
                         blocked_until = NULL,
                         last_activity = NOW()
                     WHERE id = ?
                 ");
-                $stmt->execute([$newAttempts, $reason, $existing['id']]);
+                $stmt->execute([$newAttempts, $newReason, $existing['id']]);
                 error_log("IP {$ip} permanent blockerad efter {$newAttempts} försök. Senaste anledning: {$reason}");
             } elseif ($newAttempts >= $TEMP_BLOCK_THRESHOLD) {
                 // Tillfällig blockering i 24 timmar
@@ -1101,23 +1130,23 @@ function flagMaliciousActivity(string $ip, string $reason, ?PDO $pdoConnection =
                 $stmt = $db->prepare("
                     UPDATE ip_blacklist 
                     SET attempts = ?, 
-                        reason = CONCAT(reason, ' | ', ?),
+                        reason = ?,
                         blocked_until = ?,
                         last_activity = NOW()
                     WHERE id = ?
                 ");
-                $stmt->execute([$newAttempts, $reason, $blockedUntil, $existing['id']]);
+                $stmt->execute([$newAttempts, $newReason, $blockedUntil, $existing['id']]);
                 error_log("IP {$ip} tillfälligt blockerad till {$blockedUntil}. Försök: {$newAttempts}. Anledning: {$reason}");
             } else {
                 // Bara öka antalet försök
                 $stmt = $db->prepare("
                     UPDATE ip_blacklist 
                     SET attempts = ?, 
-                        reason = CONCAT(reason, ' | ', ?),
+                        reason = ?,
                         last_activity = NOW()
                     WHERE id = ?
                 ");
-                $stmt->execute([$newAttempts, $reason, $existing['id']]);
+                $stmt->execute([$newAttempts, $newReason, $existing['id']]);
             }
         } else {
             // Ny IP - skapa rad
@@ -1128,10 +1157,10 @@ function flagMaliciousActivity(string $ip, string $reason, ?PDO $pdoConnection =
             }
             
             $stmt = $db->prepare("
-                INSERT INTO ip_blacklist (ip_address, reason, attempts, blocked_until, is_permanent)
-                VALUES (?, ?, 1, ?, 0)
+                INSERT INTO ip_blacklist (ip_address, reason, attempts, blocked_until, is_permanent, last_activity)
+                VALUES (?, ?, 1, ?, 0, NOW())
             ");
-            $stmt->execute([$ip, $reason, $blockedUntil]);
+            $stmt->execute([$ip, $limitReason($reason), $blockedUntil]);
             
             if ($blockedUntil) {
                 error_log("Ny IP {$ip} flaggad och blockerad till {$blockedUntil}. Anledning: {$reason}");

@@ -427,7 +427,6 @@ return [
     'auth.error.session_expired'          => 'Die Anmeldesitzung ist abgelaufen. Bitte melde dich erneut an.',
     'auth.error.incorrect_code'           => 'Falscher Code',
     'auth.error.unknown_action'           => 'Ungültige Anfrage',
-    'auth.message.voucher_redeemed'       => 'Gutscheincode erfolgreich eingelöst',
     'auth.message.check_email'            => 'Prüfe dein E-Mail-Postfach, um die Erstellung deines Kontos abzuschließen',
     'auth.confirm.title' => 'Bestätige dein Passwort',
     'auth.confirm.sub' => 'Gib das Passwort ein, das du bei der Registrierung gewählt hast. Es gilt, sobald du es hier bestätigt hast.',
