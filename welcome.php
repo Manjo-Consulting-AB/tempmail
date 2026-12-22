@@ -19,6 +19,9 @@ require_once 'config.php';
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
+if (function_exists('proSessionEndIfSuspended')) {
+    proSessionEndIfSuspended();
+}
 
 $msPage = [
     'title'       => t('welcome.meta.title'),

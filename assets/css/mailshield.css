@@ -2433,8 +2433,26 @@ a:hover {
     color: var(--ms-text-muted);
 }
 
-/* --- Footer line ---------------------------------------------------------- */
+/* --- The page a mailed link opens (partials/link_page.php) ---------------- */
 
+/* The result line can hold an email address, which has no break points. */
+.ms-auth__card.ms-auth__card--link {
+    padding-block: var(--ms-space-5);
+    overflow-wrap: anywhere;
+}
+
+.ms-auth__error {
+    margin: var(--ms-space-3) 0 0;
+    font-size: var(--ms-fs-sm);
+    line-height: var(--ms-lh-sm);
+    color: var(--ms-danger);
+}
+
+.ms-auth__action {
+    width: 100%;
+}
+
+/* --- Footer line ---------------------------------------------------------- */
 .ms-auth__foot {
     padding: var(--ms-space-5) var(--ms-gutter) var(--ms-space-8);
     font-size: var(--ms-fs-xs);

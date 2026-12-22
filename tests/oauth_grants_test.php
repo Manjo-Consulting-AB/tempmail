@@ -722,6 +722,8 @@ foreach (['pro_auth.php', 'TwoFactorAuth.php', 'pro_trial.php', 'referrals.php',
 }
 // pro_auth.php answers through t(): the language library and its catalogs (epic #428).
 symlink($repoRoot . '/lang', $probe . '/lang');
+// The confirm and undo answers are pages (partials/link_page.php).
+symlink($repoRoot . '/partials', $probe . '/partials');
 file_put_contents($probe . '/config.php', $stub);
 $dbPath = $probe . '/probe.sqlite';
 $logPath = $probe . '/probe.log';
@@ -767,7 +769,7 @@ $pending = function (int $userId, string $action, array $data, string $param) us
     $token = bin2hex(random_bytes(24));
     $fresh->prepare('INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at) VALUES (?, ?, ?, ?, ?)')
         ->execute([$userId, $action, json_encode($data), hash('sha256', $token), date('Y-m-d H:i:s', time() + 3600)]);
-    return ['method' => 'GET', 'get' => [$param => $token]];
+    return ['method' => 'POST', 'post' => [$param => $token]];
 };
 
 /** One grant row for $userId, written straight into the probe's database. */

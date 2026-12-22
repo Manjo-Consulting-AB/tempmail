@@ -311,7 +311,7 @@ function ms_oa_build_probe(string $repoRoot, array $abuse, bool $withOauth = tru
 
     foreach ([
         'oauth_authorize.php', 'oauth_server.php', 'oauth_token.php', 'oauth_revoke.php',
-        'after_login.php', 'mcp.php', 'mcp_tools.php', 'email_html_sanitizer.php',
+        'after_login.php', 'mcp.php', 'mcp_tools.php', 'email_html_sanitizer.php', 'pro_login.php',
     ] as $file) {
         if (!copy($repoRoot . '/' . $file, $probe . '/' . $file)) {
             throw new RuntimeException("Could not copy {$file} into the probe docroot");
@@ -532,11 +532,11 @@ function ms_oa_seed_user(PDO $pdo, string $email, string $accountType = 'pro', ?
     return $id;
 }
 
-/** Sign $browser in as $userId through the real pro_auth.php magic-link GET. */
+/** Sign $browser in as $userId through the sign-in button of a magic link. */
 function ms_oa_sign_in(PDO $pdo, MsOaBrowser $browser, int $userId): array
 {
     $token = loginTokenCreate($pdo, $userId, 30);
-    return $browser->get('/pro_auth.php?token=' . urlencode($token));
+    return $browser->post('/pro_login.php', ['token' => $token], ['Origin' => MS_TEST_ORIGIN]);
 }
 
 /** The authorize query the consent page is reached with. */
@@ -1185,7 +1185,7 @@ $userRateClient = ms_oa_seed_client($userRatePdo, 'User rate app');
 $userRateUser = ms_oa_seed_user($userRatePdo, 'rater@example.com', 'pro');
 $userRateBrowser = new MsOaBrowser($userRatePort);
 $token = loginTokenCreate($userRatePdo, $userRateUser, 30);
-$userRateBrowser->get('/pro_auth.php?token=' . urlencode($token));
+$userRateBrowser->post('/pro_login.php', ['token' => $token], ['Origin' => MS_TEST_ORIGIN]);
 $userRateBrowser->get(ms_oa_authorize_path(ms_oa_query($userRateClient)));
 $userRateBrowser->get(ms_oa_authorize_path(ms_oa_query($userRateClient)));
 $response = $userRateBrowser->get(ms_oa_authorize_path(ms_oa_query($userRateClient)));
@@ -1272,8 +1272,8 @@ ms_test_check('14i. the redirect target never comes from the request',
 $htaccess = (string) file_get_contents($msRepoRoot . '/.htaccess');
 ms_test_check('14j. .htaccess rewrites /oauth/authorize to the endpoint', str_contains($htaccess, 'RewriteRule ^oauth/authorize/?$ oauth_authorize.php'));
 ms_test_check('14k. robots.txt disallows /oauth/', str_contains((string) file_get_contents($msRepoRoot . '/robots.txt'), 'Disallow: /oauth/'));
-ms_test_check('14l. pro_auth.php resumes through afterLoginTake() on all four paths',
-    substr_count((string) file_get_contents($msRepoRoot . '/pro_auth.php'), 'afterLoginTake()') === 4);
+ms_test_check('14l. pro_auth.php resumes through afterLoginTake() on all three paths',
+    substr_count((string) file_get_contents($msRepoRoot . '/pro_auth.php'), 'afterLoginTake()') === 3);
 ms_test_check('14m. pro_login.php resumes through afterLoginTake() on both paths',
     substr_count((string) file_get_contents($msRepoRoot . '/pro_login.php'), 'afterLoginTake()') === 2);
 

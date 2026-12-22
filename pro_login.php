@@ -21,10 +21,15 @@ require_once __DIR__ . '/partials/brand.php';
 
 session_start();
 
+// The token of a sign-in link: in the URL when the mail is opened, in the body
+// when the page's button posts it.
+$token = $_POST['token'] ?? $_GET['token'] ?? '';
+$token = is_string($token) ? trim($token) : '';
+
 // A device kept signed in (pro_remember.php) goes straight to the dashboard -
 // but not when a magic link is being opened: that link may be a registration
 // verification, or for another account, and must be handled below.
-if (!isset($_GET['token'])) {
+if ($token === '') {
     proRememberRestoreSession();
 }
 
@@ -41,33 +46,57 @@ if (isset($_SESSION['pro_user_id'])) {
     exit;
 }
 
-// Handle token from GET
-$token = isset($_GET['token']) ? trim($_GET['token']) : '';
+// Opening a sign-in link changes nothing: the token is consumed by a same-origin
+// POST of the page shown, either its sign-in button or the password form.
 $error = '';
+$consume = false;
+$signInAsked = false;
+$stayDays = proRememberNormaliseDays($_POST['stay'] ?? $_GET['stay'] ?? 0);
 
 // An unverified account with a registration password: the link alone does not
 // activate it. Whoever opened it types the password again, or continues
-// without one; only then is the token consumed.
+// without one.
 $passwordAsked = false;
 $passwordHash = null;
-if ($token && tableHasColumn('pro_users', 'email_verified_at')) {
-    $pendingPassword = registrationPasswordPending($pdo, $token);
+if ($token !== '') {
+    require_once __DIR__ . '/partials/link_page.php';
+    ms_link_headers();
+
+    $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+    $sameOrigin = $isPost && requireSameOriginRequest();
+    $pendingPassword = tableHasColumn('pro_users', 'email_verified_at')
+        ? registrationPasswordPending($pdo, $token)
+        : null;
     if ($pendingPassword !== null) {
         $passwordAsked = true;
-        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && requireSameOriginRequest()) {
+        if ($sameOrigin) {
             if (($_POST['choice'] ?? '') === 'skip') {
-                $passwordAsked = false;
+                $consume = true;
             } elseif (password_verify((string) ($_POST['password'] ?? ''), $pendingPassword['hash'])) {
-                $passwordAsked = false;
+                $consume = true;
                 $passwordHash = $pendingPassword['hash'];
             } else {
                 $error = t('auth.confirm.error');
             }
         }
+    } else {
+        $consume = $sameOrigin;
+        if (!$consume) {
+            // A suspended account's link reads like an expired one.
+            $row = loginTokenFind($pdo, $token);
+            if ($row !== null && !(function_exists('proUserIsSuspended') && proUserIsSuspended((int) $row['user_id']))) {
+                $signInAsked = true;
+            } else {
+                $error = t('auth.login.error.invalid_link');
+            }
+        }
+    }
+    if ($isPost && !$sameOrigin) {
+        logMessage('WARNING', 'Rejected cross-origin sign-in link request');
+        $error = t('auth.error.bad_origin');
     }
 }
-
-if ($token && !$passwordAsked) {
+if ($consume) {
     $result = consumeLoginToken($token);
     if ($result === null) {
         $error = t('auth.login.error.invalid_link');
@@ -84,7 +113,7 @@ if ($token && !$passwordAsked) {
         // the account has no language of its own (pro_auth.php).
         proAuthRecordLocale($result['user_id']);
         // "Stay signed in" period chosen on the login form, carried in the link.
-        proRememberIssue((int) $result['user_id'], proRememberNormaliseDays($_GET['stay'] ?? 0));
+        proRememberIssue((int) $result['user_id'], $stayDays);
 
         // Registration (#59, ACCOUNT_TIERS.md §4.1/§4.3) reuses this same
         // magic-link token as its verification link, so verification and the
@@ -138,6 +167,21 @@ $msI18nJs = ['auth.login.js.', 'auth.twofa.js.'];
 $msEsc = function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 };
+
+// What the link page posts back: relative, so /sv/ keeps its prefix, and the
+// token in the body.
+$msLinkFields = ['token' => $token] + ($stayDays > 0 ? ['stay' => $stayDays] : []);
+
+// A usable link with nothing to type: the sign-in button and nothing else.
+if ($signInAsked) {
+    ms_link_page([
+        'title' => t('auth.login.title'),
+        'lead' => t('auth.link.signin.lead'),
+        'error' => $error,
+        'form' => ['action' => 'pro_login.php', 'fields' => $msLinkFields, 'submit' => t('auth.link.signin.submit')],
+    ]);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo htmlspecialchars(i18nLocale(), ENT_QUOTES, 'UTF-8'); ?>">
@@ -198,8 +242,10 @@ $msEsc = function ($value): string {
                 <?php endif; ?>
 
 <?php if ($passwordAsked): ?>
-                <!-- No action: posts back to this URL, which carries the token. -->
-                <form method="post">
+                <form method="post" action="pro_login.php">
+<?php foreach ($msLinkFields as $msName => $msValue): ?>
+                    <input type="hidden" name="<?php echo $msEsc($msName); ?>" value="<?php echo $msEsc($msValue); ?>">
+<?php endforeach; ?>
                     <div class="mb-3">
                         <label for="confirmPassword" class="form-label"><?php echo te('auth.login.password'); ?></label>
                         <div class="ms-password-field">

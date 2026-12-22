@@ -342,7 +342,7 @@ function ms_od_build_probe(string $repoRoot, array $abuse, bool $enabled, bool $
     foreach ([
         'oauth_server.php', 'oauth_register.php', 'oauth_token.php', 'oauth_revoke.php',
         'oauth_authorize.php', 'oauth_metadata.php', 'after_login.php',
-        'mcp.php', 'mcp_tools.php', 'email_html_sanitizer.php',
+        'mcp.php', 'mcp_tools.php', 'email_html_sanitizer.php', 'pro_login.php',
     ] as $file) {
         if (!copy($repoRoot . '/' . $file, $probe . '/' . $file)) {
             throw new RuntimeException("Could not copy {$file} into the probe docroot");
@@ -575,10 +575,10 @@ function ms_od_seed_token(PDO $pdo, int $userId, string $scopes = 'read', array 
     return $token;
 }
 
-/** Sign a browser in through the real pro_auth.php magic link. */
+/** Sign a browser in through the sign-in button of a magic link. */
 function ms_od_sign_in(PDO $pdo, MsOdBrowser $browser, int $userId): array
 {
-    return $browser->get('/pro_auth.php?token=' . urlencode(loginTokenCreate($pdo, $userId, 30)));
+    return $browser->post('/pro_login.php', ['token' => loginTokenCreate($pdo, $userId, 30)], ['Origin' => MS_TEST_ORIGIN]);
 }
 
 /** One JSON-RPC request against the real mcp.php route, with a Bearer token. */

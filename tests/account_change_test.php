@@ -178,11 +178,11 @@ function changeEmail(string $sid, string $to, ?string $password = 'correct-horse
 }
 function confirm(string $token, string $sid): string
 {
-    return run('pro_auth.php', ['get' => ['confirm_profile_change' => $token], 'session_id' => $sid]);
+    return run('pro_auth.php', ['method' => 'POST', 'post' => ['confirm_profile_change' => $token], 'session_id' => $sid]);
 }
 function undo(string $token): string
 {
-    return run('pro_auth.php', ['get' => ['undo_profile_change' => $token], 'session_id' => sid()]);
+    return run('pro_auth.php', ['method' => 'POST', 'post' => ['undo_profile_change' => $token], 'session_id' => sid()]);
 }
 
 // --- A. current password -----------------------------------------------------
@@ -236,9 +236,9 @@ for ($i = 0; $i < 4; $i++) {
 check('B2. ... and survives further requests', $ok);
 lasts('B3. password sign-in', signIn());
 $token = trim(run('mk_token.php', [], [(string) $ids['alice']]));
-lasts('B4. magic link (pro_login.php)', signingIn(static fn($s) => run('pro_login.php', ['get' => ['token' => $token], 'session_id' => $s])));
+lasts('B4. magic link (pro_login.php)', signingIn(static fn($s) => run('pro_login.php', ['method' => 'POST', 'post' => ['token' => $token], 'session_id' => $s])));
 $token = trim(run('mk_token.php', [], [(string) $ids['alice']]));
-lasts('B5. magic link (pro_auth.php)', signingIn(static fn($s) => run('pro_auth.php', ['get' => ['token' => $token], 'session_id' => $s])));
+lasts('B5. magic link with a stay period', signingIn(static fn($s) => run('pro_login.php', ['method' => 'POST', 'post' => ['token' => $token, 'stay' => '7'], 'session_id' => $s])));
 $token = trim(run('mk_token.php', [], [(string) $ids['carol']]));
 $p->prepare('INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at, used) VALUES (?, \'set_password\', ?, ?, \'2099-01-01 00:00:00\', 1)')
     ->execute([$ids['carol'], json_encode(['registration_password_hash' => password_hash('chosen-horse', PASSWORD_DEFAULT)]), hash('sha256', $token)]);
