@@ -1871,8 +1871,10 @@ try {
                     echo json_encode(['success' => false, 'error' => t('profile.webhooks.error_not_found')]);
                     exit;
                 }
+                $pdo->beginTransaction();
                 $d = $pdo->prepare("DELETE FROM pro_webhooks WHERE id = ?");
                 $d->execute([$wid]);
+                $pdo->prepare("DELETE FROM pro_webhook_deliveries WHERE webhook_id = ? AND user_id = ?")->execute([$wid, $userId]);
                 // pro_webhook_addresses has no foreign key, so its rows go
                 // explicitly (#251 step 4). Left behind they would route the
                 // next hook that reuses this id to the old addresses.
@@ -1880,9 +1882,13 @@ try {
                     $dl = $pdo->prepare("DELETE FROM pro_webhook_addresses WHERE webhook_id = ?");
                     $dl->execute([$wid]);
                 }
+                $pdo->commit();
                 logMessage('INFO', 'Webhook deleted', ['user_id' => $userId, 'webhook_id' => $wid]);
                 send_json(['success' => true]);
             } catch (Exception $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 logMessage('ERROR', 'Failed deleting webhook', ['user_id' => $userId, 'error' => $e->getMessage()]);
                 send_json(['success' => false, 'error' => t('profile.webhooks.error_delete')]);
             }

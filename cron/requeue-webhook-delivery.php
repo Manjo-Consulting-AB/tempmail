@@ -12,6 +12,7 @@ require_once __DIR__ . '/_guard.php';
 cronRequireCli();
 
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../retention_sweeps.php';
 
 if ($argc < 2) {
     fwrite(STDERR, "Usage: php requeue-webhook-delivery.php <delivery_id>\n");
@@ -25,12 +26,17 @@ if ($id <= 0) {
 }
 
 try {
-    $stmt = $pdo->prepare("SELECT id, status, attempts, next_attempt_at, webhook_id FROM pro_webhook_deliveries WHERE id = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT id, status, attempts, next_attempt_at, webhook_id, payload FROM pro_webhook_deliveries WHERE id = ? LIMIT 1");
     $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         fwrite(STDERR, "Delivery id {$id} not found\n");
         exit(3);
+    }
+
+    if (!webhookDeliveryHasPayload($row['payload'])) {
+        fwrite(STDERR, "Delivery id {$id} cannot be requeued: its content has been removed (retention)\n");
+        exit(4);
     }
 
     // Update to pending and reset next attempt

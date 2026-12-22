@@ -56,6 +56,9 @@ $trustedDays = 30;      // cuánto duran un navegador de confianza y su cookie
 $maxSignedInDays = 90;  // mantener la sesión iniciada: el tope contado desde el inicio de sesión
 $stayDays = [1, 7, 30]; // las opciones para mantener la sesión iniciada
 $tokenSweepDays = 30;   // un token de acceso revocado o caducado se elimina pasado este plazo
+$deliveryContentHours = 24; // retention_sweeps.php
+$deliveryRecordDays = 30;
+$signInRecordDays = 7;
 $pushoverChars = '4.000'; // el extracto que recibe Pushover, escrito para este idioma
 $abuseEventDays = 90;   // el registro de pausas, avisos y otras medidas de protección
 $minAge = 16;           // la edad por debajo de la cual Mail Shield no está pensado para menores
@@ -118,6 +121,7 @@ return [
                 . '<li><strong>Direcciones Sticky eliminadas</strong>: la dirección en sí (no su correo) se conserva en una lista reservada durante ' . $f['cooldown_months'] . ' meses tras eliminarla, vinculada al número de tu cuenta, para que nadie más pueda quedársela y recibir correo destinado a ti. Esto también se aplica después de que se elimine tu cuenta.</li>'
                 . '<li><strong>Tu cuenta</strong>: hasta que la elimines. Una cuenta Regular gratuita en la que nadie inicia sesión durante ' . $f['delete_days'] . ' días se elimina, tras un aviso por correo. El tiempo con Pro no cuenta.</li>'
                 . '<li><strong>Registros del servidor</strong>: ' . $f['log_days'] . ' días.</li>'
+                . '<li><strong>Entregas de webhooks y registros de seguridad del inicio de sesión</strong>: el contenido de una entrega de webhook se elimina en las ' . $deliveryContentHours . ' horas siguientes a su entrega o a su abandono, y el registro de la entrega a los ' . $deliveryRecordDays . ' días. Los intentos de inicio de sesión, los enlaces de acceso y las solicitudes de confirmación se eliminan después de unos ' . $signInRecordDays . ' días.</li>'
                 . '<li><strong>Contadores de abuso</strong> (mensajes por dirección, direcciones nuevas por dirección IP y cuenta): dos días. El registro de pausas, avisos y otras medidas de protección: ' . $abuseEventDays . ' días.</li>'
                 . '<li><strong>Navegadores de confianza para la autenticación en dos pasos</strong>: ' . $trustedDays . ' días, o hasta que los elimines.</li>'
                 . '<li><strong>Dispositivos en los que mantienes la sesión iniciada</strong> (el nombre de un navegador y de un sistema operativo, y cuándo se usó por última vez): el periodo que elegiste, contado desde la última visita y nunca más de ' . $maxSignedInDays . ' días después de iniciar sesión, o hasta que elimines el dispositivo, cierres sesión en él o cambies tu contraseña o tu dirección de correo.</li>'

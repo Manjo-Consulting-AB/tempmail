@@ -1588,6 +1588,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                     // Delete webhook deliveries for user's webhooks
                     $delDeliveries = $pdo->prepare("DELETE d FROM pro_webhook_deliveries d JOIN pro_webhooks w ON w.id = d.webhook_id WHERE w.user_id = ?");
                     $delDeliveries->execute([$userId]);
+                    $pdo->prepare("DELETE FROM pro_webhook_deliveries WHERE user_id = ?")->execute([$userId]);
                     // Delete webhooks
                     $delWebhooks = $pdo->prepare("DELETE FROM pro_webhooks WHERE user_id = ?");
                     $delWebhooks->execute([$userId]);
