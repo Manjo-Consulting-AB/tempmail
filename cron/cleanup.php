@@ -14,6 +14,7 @@ require_once __DIR__ . '/../feed_token.php';
 require_once __DIR__ . '/../mcp_tokens.php';
 require_once __DIR__ . '/../oauth_server.php';
 require_once __DIR__ . '/../retention_sweeps.php';
+require_once __DIR__ . '/../paddle_sync.php';
 
 // Säkerhetskontroll - endast CLI eller localhost eller HTTP-anrop med giltig hemlig nyckel
 // För att tillåta cron via HTTP (wget/curl), sätt miljövariabeln CRON_HTTP_SECRET i produktion
@@ -698,9 +699,7 @@ function cleanupInactiveRegularAccounts() {
         }
         // En prenumeration räknas även när den bara går att koppla via
         // Paddle-kundens adress.
-        $byCustomer = tableHasColumn('paddle_customers', 'email_hash')
-            ? " OR ps.customer_id IN (SELECT pc.customer_id FROM paddle_customers pc WHERE pc.email_hash = pro_users.email_hash)"
-            : '';
+        $liveSubscription = paddleLiveSubscriptionSql(tableHasColumn('paddle_customers', 'email_hash'));
         $deleteCutoff = date('Y-m-d H:i:s', $now - $deleteDays * 86400);
         $noticeCutoff = date('Y-m-d H:i:s', $now - ($deleteDays - $warnDays) * 86400);
         $dstmt = $pdo->prepare(
@@ -711,7 +710,7 @@ function cleanupInactiveRegularAccounts() {
             "AND inactivity_warned_at IS NOT NULL AND inactivity_warned_at <= ? " .
             "AND inactivity_warned_at >= COALESCE(last_login_at, created_at) " .
             "AND (pro_expires_at IS NULL OR inactivity_warned_at >= pro_expires_at) " .
-            "AND NOT EXISTS (SELECT 1 FROM paddle_subscriptions ps WHERE ps.status <> 'canceled' AND (ps.pro_user_id = pro_users.id{$byCustomer}))"
+            "AND NOT " . $liveSubscription
         );
         $dstmt->execute([$deleteCutoff, $deleteCutoff, $noticeCutoff]);
         $toDelete = $dstmt->fetchAll(PDO::FETCH_ASSOC);

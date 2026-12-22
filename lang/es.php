@@ -1073,6 +1073,7 @@ return [
     'profile.delete.mail_sent_btn' => 'Correo enviado',
     'profile.delete.sent' => 'Te hemos enviado un enlace de confirmación por correo. Haz clic en él para completar la eliminación de la cuenta.',
     'profile.delete.failed' => 'No se pudo crear la solicitud de eliminación',
+    'profile.delete_subscription.notice' => 'Eliminar tu cuenta no cancela tu suscripción. Cancélala primero en {button}, en la tarjeta Plan.',
     'contact.meta.title' => 'Contactar con soporte · Mail Shield',
     'contact.title' => 'Contactar con soporte',
     'contact.lede' => 'Los mensajes llegan directamente al equipo. Respondemos por correo a la dirección de tu cuenta.',
@@ -1173,6 +1174,7 @@ return [
     'mail.confirm_delete.body' => "Hola:\n\nSe ha solicitado eliminar de forma permanente tu cuenta de Mail Shield.\n\nSi quieres continuar, confírmalo haciendo clic en el enlace de abajo (válido durante {hours} horas):\n\n{link}\n\nSi no lo has solicitado, ignora este correo.\n\nSaludos,\nEl equipo de Mail Shield",
     'mail.confirm_delete_resend.subject' => "Confirma la eliminación de tu cuenta de Mail Shield",
     'mail.confirm_delete_resend.body' => "Hola:\n\nEste es un reenvío del enlace de confirmación de tu solicitud de eliminación de cuenta de Mail Shield.\n\nConfirma la eliminación haciendo clic en el enlace de abajo:\n\n{link}\n\nSi no has solicitado este cambio, ignora este correo o ponte en contacto con soporte.\n\nSaludos,\nEl equipo de Mail Shield",
+    'mail.delete_subscription.notice' => 'Importante: tu suscripción a Mail Shield no se cancela al eliminar tu cuenta. Antes de confirmar la eliminación, inicia sesión y cancélala en {button}, en la tarjeta Plan de tu perfil.',
     'mail.digest.subject' => ['one' => "Mail Shield: Tienes {count} mensaje pendiente", 'other' => "Mail Shield: Tienes {count} mensajes pendientes"],
     'mail.digest.body' => [
         'one' => "Hola:\n\nTienes {count} mensaje esperando en tu cuenta de Mail Shield.\n\nEntra en tu bandeja de entrada para leerlo:\n{link}\n\nMensajes:\n{lines}\n\nEste es un resumen automático de Mail Shield.\n",

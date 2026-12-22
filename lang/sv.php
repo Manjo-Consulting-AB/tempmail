@@ -1073,6 +1073,7 @@ return [
     'profile.delete.mail_sent_btn' => 'Mejl skickat',
     'profile.delete.sent' => 'En bekräftelselänk har skickats till din e-postadress. Klicka på länken för att slutföra raderingen av kontot.',
     'profile.delete.failed' => 'Det gick inte att skapa raderingsbegäran',
+    'profile.delete_subscription.notice' => 'Din prenumeration avslutas inte när du raderar kontot. Avsluta den först under {button} på kortet Plan.',
     'contact.meta.title' => 'Kontakta supporten · Mail Shield',
     'contact.title' => 'Kontakta supporten',
     'contact.lede' => 'Meddelanden går direkt till teamet. Vi svarar med e-post till adressen på ditt konto.',
@@ -1173,6 +1174,7 @@ return [
     'mail.confirm_delete.body' => "Hej,\n\nNågon har begärt att ditt Mail Shield-konto ska raderas permanent.\n\nOm du vill fortsätta, bekräfta genom att klicka på länken nedan (giltig i {hours} timmar):\n\n{link}\n\nOm du inte begärde det här kan du bortse från det här mejlet.\n\nVänliga hälsningar,\nMail Shield-teamet",
     'mail.confirm_delete_resend.subject' => "Bekräfta radering av ditt konto för Mail Shield",
     'mail.confirm_delete_resend.body' => "Hej,\n\nHär kommer bekräftelselänken igen för din begäran om att radera ditt Mail Shield-konto.\n\nBekräfta raderingen genom att klicka på länken nedan:\n\n{link}\n\nOm du inte begärde den här ändringen kan du bortse från det här mejlet eller kontakta supporten.\n\nVänliga hälsningar,\nMail Shield-teamet",
+    'mail.delete_subscription.notice' => 'Viktigt: din prenumeration på Mail Shield avslutas inte när du raderar kontot. Innan du bekräftar raderingen, logga in och avsluta den under {button}, på kortet Plan i din profil.',
     'mail.digest.subject' => ['one' => "Mail Shield: Du har {count} väntande meddelande", 'other' => "Mail Shield: Du har {count} väntande meddelanden"],
     'mail.digest.body' => [
         'one' => "Hej,\n\nDu har {count} meddelande som väntar i ditt Mail Shield-konto.\n\nGå till din inkorg för att läsa det:\n{link}\n\nMeddelanden:\n{lines}\n\nDet här är en automatisk sammanfattning från Mail Shield.\n",
