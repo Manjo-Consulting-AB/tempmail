@@ -1155,9 +1155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             setTrustedDeviceCookie($rotated['cookie_value'], $rotated['expires_at']);
 
             session_regenerate_id(true);
-            $_SESSION['pro_user_id'] = $user['id'];
-            $_SESSION['pro_user_email'] = $userEmail;
-            $_SESSION['pro_login_method'] = 'password';
+            proSessionSignIn($pdo, $user['id'], $userEmail, 'password');
             recordProUserLogin($user['id']);
             proAuthRecordLocale($user['id']);
             proRememberIssue((int) $user['id'], $stayDays);
@@ -1181,6 +1179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             'email' => $userEmail,
             'created_at' => time(),
             'stay_days' => $stayDays,
+            'fp' => proSessionFingerprint((int) $user['id'], proSessionAccount($pdo, (int) $user['id']) ?? []),
         ];
         echo json_encode(['success' => true, 'requires_2fa' => true]);
         exit;
@@ -1189,9 +1188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // Sätt session och logga in. New session id first (session fixation), as
     // on every other sign-in path.
     session_regenerate_id(true);
-    $_SESSION['pro_user_id'] = $user['id'];
-    $_SESSION['pro_user_email'] = $userEmail;
-    $_SESSION['pro_login_method'] = 'password';
+    proSessionSignIn($pdo, $user['id'], $userEmail, 'password');
     recordProUserLogin($user['id']);
     proAuthRecordLocale($user['id']);
     proRememberIssue((int) $user['id'], $stayDays);
@@ -1272,9 +1269,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // Promote pending_2fa to a real session. Regenerate the session ID
     // (session fixation protection) before granting pro_user_id.
     session_regenerate_id(true);
-    $_SESSION['pro_user_id'] = $userId;
-    $_SESSION['pro_user_email'] = $pendingEmail;
-    $_SESSION['pro_login_method'] = 'password';
+    proSessionSignIn($pdo, $userId, (string) $pendingEmail, 'password');
+    // The password was checked when the challenge began: if the account has
+    // changed since, this session does not outlive the next request.
+    if (!empty($pending['fp'])) {
+        $_SESSION['pro_session_fp'] = $pending['fp'];
+    }
     unset($_SESSION['pending_2fa']);
     recordProUserLogin($userId);
     proAuthRecordLocale($userId);
@@ -1340,9 +1340,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     session_start();
     unset($_SESSION['pending_2fa']);
     session_regenerate_id(true);
-    $_SESSION['pro_user_id'] = $result['user_id'];
-    $_SESSION['pro_user_email'] = $result['email'];
-    $_SESSION['pro_login_method'] = 'magic_link';
+    proSessionSignIn($pdo, $result['user_id'], $result['email'], 'magic_link');
     proAuthRecordLocale($result['user_id']);
     proRememberIssue((int) $result['user_id'], proRememberNormaliseDays($_GET['stay'] ?? 0));
     // Back to where the sign-in started, when something asked to be resumed
@@ -1360,6 +1358,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
         // Validates the format and matches the stored hash (login_tokens.php).
         $row = pendingChangeFindByToken($pdo, $token);
         if (!$row) {
+            echo "Invalid or expired link.";
+            exit;
+        }
+        // An undo link is only good on the undo endpoint below.
+        if (strncmp((string) $row['action'], 'undo_', 5) === 0) {
             echo "Invalid or expired link.";
             exit;
         }
@@ -1389,6 +1392,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
         $action = $row['action'];
         $data = json_decode($row['data'], true);
 
+        // Is this browser signed in to the account, with its credentials as
+        // they are before the change? Then it stays signed in; every other
+        // session ends on its next request. The session stays open (locked)
+        // until then, so a parallel request sees the new fingerprint.
+        $ownSession = false;
+        if ($action === 'update_email' || $action === 'set_password') {
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                session_start();
+            }
+            if ((int) ($_SESSION['pro_user_id'] ?? 0) === $userId) {
+                $account = proSessionAccount($pdo, $userId);
+                $ownSession = $account !== null && proSessionMatches($userId, $account);
+            }
+        }
+
         if ($action === 'update_email') {
             $newEmail = $data['new_email'] ?? '';
             if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
@@ -1411,7 +1429,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
             // Fetch old email before applying change so we can notify it and offer undo
             $oldEmail = (string) (proUserEmail($pdo, $userId) ?? '');
 
-            // Apply the email change. Do NOT create an undo token.
+            // Apply the email change.
             // (Token already marked used by the atomic claim above.)
             // email_enc/email_hash change in the same statement, so they can
             // never describe the old address (pii_crypto.php).
@@ -1422,17 +1440,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
             // #267: a confirmed email change proves the new address - record it (no trial granted).
             proTrialRecordClaim($pdo, $newEmail, (string)($config['trial']['hash_key'] ?? ''));
 
-            // Devices kept signed in (pro_remember.php) sign in again, and the
-            // MCP access tokens (mcp_tokens.php) stop working.
+            if ($ownSession) {
+                proSessionBind($pdo, $userId);
+                $_SESSION['pro_user_email'] = $newEmail;
+            }
+
+            // Devices kept signed in (pro_remember.php) sign in again, trusted
+            // 2FA devices need a code again, and the MCP access tokens
+            // (mcp_tokens.php) stop working.
+            TwoFactorAuth::revokeAllTrustedDevices($userId);
             proRememberRevokeAllFor($userId);
             mcpTokensRevokeAllFor($userId);
 
-            // Notify old email that account email has changed (no undo link)
+            // Notify the old address, with a link that reverts the change.
             try {
                 if (!empty($oldEmail) && filter_var($oldEmail, FILTER_VALIDATE_EMAIL) && $oldEmail !== $newEmail) {
                     $localeOld = proMailLocale($userId, false);
                     $subjectOld = mailEncodeSubject(t('mail.email_changed.subject', [], $localeOld));
                     $messageOld = t('mail.email_changed.body', ['old' => $oldEmail, 'new' => $newEmail], $localeOld);
+                    // A failure here still sends the notice, without the link.
+                    try {
+                        $undoToken = bin2hex(random_bytes(24));
+                        // Both addresses are kept encrypted, like pro_users.email_enc.
+                        $undoData = json_encode([
+                            'old_email_enc' => piiEmailWriteFields('pro_users', $oldEmail)['email_enc'] ?? null,
+                            'new_email_enc' => piiEmailWriteFields('pro_users', $newEmail)['email_enc'] ?? null,
+                        ]);
+                        $pdo->prepare("INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at) VALUES (?, 'undo_update_email', ?, ?, ?)")
+                            ->execute([$userId, $undoData, pendingChangeStoredToken($pdo, $undoToken), date('Y-m-d H:i:s', strtotime('+7 days'))]);
+                        $undoText = t('mail.email_changed.undo', [
+                            'link' => mailUrl($config, 'pro_auth.php?undo_profile_change=' . urlencode($undoToken), $localeOld),
+                            'days' => 7,
+                        ], $localeOld);
+                        // Ahead of the sign-off, the body's last paragraph.
+                        $messageOld = substr_replace($messageOld, "\n\n" . $undoText, (int) strrpos($messageOld, "\n\n"), 0);
+                    } catch (Exception $e) {
+                        logMessage('ERROR', 'Failed creating the undo link for an email change', ['error' => $e->getMessage(), 'user_id' => $userId]);
+                    }
                     $from = $_ENV['EMAIL_FROM'] ?? ('noreply@' . ($config['email']['domain'] ?? 'manjo.me'));
                     $headers = [];
                     $headers[] = 'From: Mail Shield <' . $from . '>';
@@ -1457,7 +1501,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                 echo "Invalid request.";
                 exit;
             }
-            // Apply password change WITHOUT creating an undo token. Update password and set password_changed_at.
+            // Apply password change. There is no undo for a password. Update password and set password_changed_at.
             try {
                 // Ensure password_changed_at column exists
                 $colStmt = $pdo->query("SHOW COLUMNS FROM pro_users LIKE 'password_changed_at'");
@@ -1491,7 +1535,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
             proRememberRevokeAllFor($userId);
             mcpTokensRevokeAllFor($userId);
 
-            // Notify old email that password has changed (no undo link)
+            // Notify the account address that the password has changed (no undo link)
             try {
                 if (!empty($oldEmail) && filter_var($oldEmail, FILTER_VALIDATE_EMAIL)) {
                     $localeOld = proMailLocale($userId, false);
@@ -1513,18 +1557,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                 }
             }
 
-            // If the current session belongs to this user, refresh session-stored password_changed_at so current session remains valid
-            try {
-                session_start();
-                if (isset($_SESSION['pro_user_id']) && (int)$_SESSION['pro_user_id'] === $userId) {
-                    // Fetch new password_changed_at
-                    $s = $pdo->prepare("SELECT password_changed_at FROM pro_users WHERE id = ? LIMIT 1");
-                    $s->execute([$userId]);
-                    $sr = $s->fetch(PDO::FETCH_ASSOC);
-                    $_SESSION['pro_password_changed_at'] = $sr['password_changed_at'] ?? null;
-                }
-            } catch (Exception $e) {
-                // ignore
+            if ($ownSession) {
+                proSessionBind($pdo, $userId);
             }
 
             echo "Password change confirmed. You can now log in with your new password.";
@@ -1681,15 +1715,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
         $data = json_decode($row['data'], true);
 
         if ($action === 'undo_update_email') {
-            $oldEmail = $data['old_email'] ?? '';
-            $newEmail = $data['new_email'] ?? '';
+            // Without the keys neither the stored address can be read nor the
+            // reverted one be found at login.
+            if (!piiEmailRequireKeys('undo email change')) {
+                echo "An error occurred during revert.";
+                exit;
+            }
+            $oldEmail = (string) (piiEmailOpen($data['old_email_enc'] ?? null, ['user_id' => $userId]) ?? '');
             if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL)) {
                 echo "Invalid email in request.";
                 exit;
             }
-            // Without the keys the reverted address could not be found at login.
-            if (!piiEmailRequireKeys('undo email change')) {
-                echo "An error occurred during revert.";
+            $check = $pdo->prepare("SELECT id FROM pro_users WHERE email_hash = ? AND id <> ? LIMIT 1");
+            $check->execute([piiEmailLookupHash($oldEmail), $userId]);
+            if ($check->fetch()) {
+                echo "The email address is already taken by another user.";
                 exit;
             }
             // Atomically claim the undo token before reverting, so two
@@ -1702,30 +1742,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
             $pii = piiEmailWriteFields('pro_users', $oldEmail);
             $u = $pdo->prepare("UPDATE pro_users SET email = ?" . ($pii ? ", email_enc = ?, email_hash = ?" : "") . " WHERE id = ?");
             $u->execute($pii ? [$oldEmail, $pii['email_enc'], $pii['email_hash'], $userId] : [$oldEmail, $userId]);
-            // An undo is how a hijacked account is taken back: every device
-            // kept signed in (pro_remember.php) and every MCP access token
-            // (mcp_tokens.php) has to be obtained again.
+            // Open changes are cancelled, and so are the undo links of later
+            // changes. Undo links of earlier changes stay usable.
+            $pdo->prepare("UPDATE pending_profile_changes SET used = 1 WHERE user_id = ? AND used = 0 AND (action <> 'undo_update_email' OR id > ?)")
+                ->execute([$userId, (int) $row['id']]);
+            // Every other way in has to be obtained again: unused sign-in
+            // links, trusted 2FA devices, devices kept signed in
+            // (pro_remember.php) and MCP access tokens (mcp_tokens.php).
+            // Sessions end through their fingerprint.
+            $pdo->prepare("UPDATE login_tokens SET used = 1 WHERE user_id = ? AND used = 0")->execute([$userId]);
+            TwoFactorAuth::revokeAllTrustedDevices($userId);
             proRememberRevokeAllFor($userId);
             mcpTokensRevokeAllFor($userId);
             echo "Email change reverted. Your email is now: " . htmlspecialchars($oldEmail);
-            exit;
-        } elseif ($action === 'undo_set_password') {
-            $oldHash = $data['old_hash'] ?? '';
-            if ($oldHash === '') {
-                echo "Invalid request.";
-                exit;
-            }
-            // Atomically claim the undo token before reverting (see above).
-            if (!pendingChangeClaim($pdo, (int) $row['id'])) {
-                echo "This link has already been used or revoked.";
-                exit;
-            }
-            // Revert password hash
-            $u = $pdo->prepare("UPDATE pro_users SET password_hash = ? WHERE id = ?");
-            $u->execute([$oldHash, $userId]);
-            proRememberRevokeAllFor($userId);
-            mcpTokensRevokeAllFor($userId);
-            echo "Password change reverted. You can log in with your previous password.";
             exit;
         } else {
             echo "Unknown action type.";

@@ -10,5 +10,10 @@ This is a notification that the email address for your Mail Shield account was c
 
 If you did NOT authorize this change, please contact support immediately.
 
+If you did not make this change, you can undo it within 7 days:
+https://example.test/pro_auth.php?undo_profile_change=<TOKEN>
+
+Then set a new password.
+
 Regards,
 The Mail Shield Team

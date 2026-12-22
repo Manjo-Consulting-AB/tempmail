@@ -31,6 +31,11 @@ if (!isset($_GET['token'])) {
 // If already logged in, redirect to dashboard — or back to whatever asked to
 // be resumed (after_login.php: a device restored by "Stay signed in" above, or
 // a user who signed in in another tab). Single-use either way.
+// A session that is no longer good is ended here, so that a link being opened
+// is still handled.
+if (isset($_SESSION['pro_user_id']) && function_exists('proSessionEndIfSuspended')) {
+    proSessionEndIfSuspended();
+}
 if (isset($_SESSION['pro_user_id'])) {
     header('Location: ' . (afterLoginTake() ?? 'pro.php'));
     exit;
@@ -73,9 +78,7 @@ if ($token && !$passwordAsked) {
         // into this session. See documentaion/2FA_DESIGN.md.
         unset($_SESSION['pending_2fa']);
         session_regenerate_id(true);
-        $_SESSION['pro_user_id'] = $result['user_id'];
-        $_SESSION['pro_user_email'] = $result['email'];
-        $_SESSION['pro_login_method'] = 'magic_link';
+        proSessionSignIn($pdo, $result['user_id'], $result['email'], 'magic_link');
         recordProUserLogin($result['user_id']);
         // A sign-in from a non-default page language remembers it, but only while
         // the account has no language of its own (pro_auth.php).
@@ -102,6 +105,8 @@ if ($token && !$passwordAsked) {
                 proTrialGrantOnVerification($pdo, (int) $result['user_id'], (string) $result['email'], $config['trial'] ?? []);
                 referralBindOnVerification($pdo, (int) $result['user_id'], (string) $result['email'], $referralAddressIsNew, referralSettings($config['referral'] ?? []), time());
                 sendAdminRegistrationNotification((string) $result['email'], (int) $result['user_id']);
+                // The statement above set this account's password.
+                proSessionBind($pdo, (int) $result['user_id']);
             }
         }
 

@@ -391,14 +391,15 @@ echo "C. wiring\n";
 
 $src = fn(string $file): string => (string) file_get_contents($repoRoot . '/' . $file);
 $config = $src('config.php');
-$fn = substr($config, (int) strpos($config, 'function proSessionEndIfSuspended('), 400);
+preg_match('/^function proSessionEndIfSuspended\(.*?^\}/ms', $config, $m);
+$fn = $m[0] ?? '';
 check('C1. config.php loads pro_remember.php', strpos($config, "require_once __DIR__ . '/pro_remember.php';") !== false);
 check('C2. every session page restores through proSessionEndIfSuspended()', strpos($fn, 'proRememberRestoreSession();') !== false);
 check('C3. a suspended session also loses its cookie', strpos($fn, 'proRememberForgetCurrent();') !== false);
 check('C4. sign-out removes the token server-side', strpos($src('pro_logout.php'), 'proRememberForgetCurrent();') !== false);
 $auth = $src('pro_auth.php');
 check('C5. pro_auth.php issues a token on all three password paths and the magic-link GET', substr_count($auth, 'proRememberIssue(') === 4);
-check('C6. pro_auth.php revokes on password change, email change, both undos and deletion', substr_count($auth, 'proRememberRevokeAllFor(') === 5);
+check('C6. pro_auth.php revokes on password change, email change, the email undo and deletion', substr_count($auth, 'proRememberRevokeAllFor(') === 4);
 $login = $src('pro_login.php');
 check('C7. pro_login.php issues after a magic-link sign-in', substr_count($login, 'proRememberIssue(') === 1);
 check('C8. pro_login.php never restores over a magic link', strpos($login, "if (!isset(\$_GET['token'])) {\n    proRememberRestoreSession();") !== false);

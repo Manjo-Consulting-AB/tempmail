@@ -118,6 +118,32 @@ function pro_user_has_password(int $userId): bool {
     return pro_user_password_hash($userId) !== null;
 }
 
+/**
+ * Per-account limit for account changes (abuse_guard.php), per clock hour and
+ * optionally per day. Fail-open: without the guard nothing is limited.
+ */
+function profileRateLimited(string $scope, int $userId, int $perHour, int $perDay = 0): bool {
+    global $pdo;
+    try {
+        require_once __DIR__ . '/abuse_guard.php';
+        if (!abuseGuardAvailable()) {
+            return false;
+        }
+        $rules = [[$scope, (string) $userId, $perHour, 3600]];
+        if ($perDay > 0) {
+            $rules[] = [$scope, (string) $userId, $perDay, 86400];
+        }
+        $limit = abuseRateLimit($pdo, $rules, time());
+        if ($limit['limited'] && $limit['first']) {
+            logMessage('WARNING', 'Account change rate limit reached', ['user_id' => $userId, 'scope' => $scope]);
+        }
+        return $limit['limited'];
+    } catch (Throwable $e) {
+        logMessage('WARNING', 'Account change rate limit failed', ['user_id' => $userId, 'error' => $e->getMessage()]);
+        return false;
+    }
+}
+
 // Pro-gating: används av de actions som kräver aktivt Pro-konto.
 // Se documentaion/ACCOUNT_TIERS.md §3.
 /**
@@ -392,6 +418,19 @@ try {
             // change could never be applied (pii_crypto.php): refuse up front.
             if (!piiEmailRequireKeys('update_email')) {
                 send_json(['success' => false, 'error' => t('profile.error.email_unavailable')]);
+            }
+            // The session alone does not move the account to another address.
+            $storedHash = pro_user_password_hash($userId);
+            if ($storedHash === null) {
+                send_json(['success' => false, 'error' => t('profile.error.set_password_first')]);
+            }
+            if (profileRateLimited('account_password', $userId, 5, 20)) {
+                send_json(['success' => false, 'rate_limited' => true, 'error' => t('profile.error.too_many_attempts')]);
+            }
+            $currentPassword = $_POST['current_password'] ?? '';
+            if (!is_string($currentPassword) || !password_verify($currentPassword, $storedHash)) {
+                logMessage('WARNING', 'Rejected update_email with invalid password', ['user_id' => $userId]);
+                send_json(['success' => false, 'error' => t('profile.twofa.error_invalid_password')]);
             }
             // Ensure no other pro_user uses this email
             $stmt = $pdo->prepare("SELECT id FROM pro_users WHERE email_hash = ? AND id <> ? LIMIT 1");
@@ -695,6 +734,9 @@ try {
             try {
                 $storedHash = pro_user_password_hash($userId);
                 if ($storedHash !== null) {
+                    if (profileRateLimited('account_password', $userId, 5, 20)) {
+                        send_json(['success' => false, 'rate_limited' => true, 'error' => t('profile.error.too_many_attempts')]);
+                    }
                     $password = (string) ($_POST['password'] ?? '');
                     if ($password === '' || !password_verify($password, $storedHash)) {
                         logMessage('WARNING', 'Rejected totp_disable with invalid password', ['user_id' => $userId]);
@@ -1021,8 +1063,12 @@ try {
                 $stmt = $pdo->prepare("SELECT id, user_id, action, data, used FROM pending_profile_changes WHERE id = ? LIMIT 1");
                 $stmt->execute([$pid]);
                 $pc = $stmt->fetch(PDO::FETCH_ASSOC);
-                if (!$pc || (int)$pc['user_id'] !== $userId) {
+                // An undo link belongs to the old address: never resent.
+                if (!$pc || (int)$pc['user_id'] !== $userId || $pc['action'] === 'undo_update_email') {
                     send_json(['success' => false, 'error' => t('profile.error.pending_not_found')]);
+                }
+                if (profileRateLimited('pending_resend', $userId, 5)) {
+                    send_json(['success' => false, 'rate_limited' => true, 'error' => t('profile.error.too_many_attempts')]);
                 }
                 if ((int)$pc['used'] === 1) {
                     send_json(['success' => false, 'error' => t('profile.error.pending_processed')]);
@@ -1094,10 +1140,10 @@ try {
                     exit;
                 }
                 try {
-                    $s = $pdo->prepare("SELECT id, user_id, used FROM pending_profile_changes WHERE id = ? LIMIT 1");
+                    $s = $pdo->prepare("SELECT id, user_id, used, action FROM pending_profile_changes WHERE id = ? LIMIT 1");
                     $s->execute([$pid]);
                     $p = $s->fetch(PDO::FETCH_ASSOC);
-                    if (!$p || (int)$p['user_id'] !== $userId) {
+                    if (!$p || (int)$p['user_id'] !== $userId || $p['action'] === 'undo_update_email') {
                         echo json_encode(['success' => false, 'error' => t('profile.error.cancel_not_found')]);
                         exit;
                     }

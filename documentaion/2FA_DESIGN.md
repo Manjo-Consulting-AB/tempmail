@@ -286,3 +286,5 @@ den ursprungliga versionen av det här dokumentet:
    `confirm_profile_change`-flödet (`action=set_password`) i `pro_auth.php`
    via `TwoFactorAuth::revokeAllTrustedDevices()`. Inte uttryckligen
    nedskrivet tidigare trots att koden refererade hit.
+   Detsamma gäller ett bekräftat byte av e-postadress och ångrandet av ett
+   sådant byte.
