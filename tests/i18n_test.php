@@ -2339,26 +2339,22 @@ $r = $authRequest('pro_auth.php', ['method' => 'POST', 'post' => $loginPost, 'co
 check('locale/trusted device: the sign-in skipped the challenge', strpos($r['out'], '"success":true') !== false && strpos($r['out'], 'requires_2fa') === false, $r['out']);
 same('locale/trusted device: a trusted-device sign-in with sv sets sv on a NULL account', 'sv', $localeOf($db, 'alice@example.com'));
 
-// Magic link: the GET in pro_auth.php and the branch in pro_login.php.
+// Magic link: the sign-in button's POST to pro_login.php.
 $magicToken = static function (string $db, int $userId) use ($authProbe): string {
     return trim(ms_auth_probe_run($authProbe, 'mk_token.php', [], $db, true, [], [(string) $userId])['out']);
 };
 [$db, $ids] = ms_auth_probe_db($authProbe);
 $token = $magicToken($db, $ids['alice']);
 check('locale/magic link: a token was minted', preg_match('/^[A-Za-z0-9]{20,}$/', $token) === 1, $token);
-$authRequest('pro_auth.php', ['method' => 'GET', 'get' => ['token' => $token]], $db, 'sv');
-same('locale/magic link (pro_auth.php): sv sets sv on a NULL account', 'sv', $localeOf($db, 'alice@example.com'));
-[$db, $ids] = ms_auth_probe_db($authProbe);
-$token = $magicToken($db, $ids['alice']);
-$authRequest('pro_login.php', ['method' => 'GET', 'get' => ['token' => $token], 'uri' => '/sv/pro_login.php'], $db, null);
+$authRequest('pro_login.php', ['method' => 'POST', 'post' => ['token' => $token], 'uri' => '/sv/pro_login.php'], $db, null);
 same('locale/magic link (pro_login.php, /sv/ URL): sets sv on a NULL account', 'sv', $localeOf($db, 'alice@example.com'));
 [$db, $ids] = ms_auth_probe_db($authProbe);
 $token = $magicToken($db, $ids['alice']);
-$authRequest('pro_login.php', ['method' => 'GET', 'get' => ['token' => $token], 'uri' => '/pro_login.php'], $db, null);
+$authRequest('pro_login.php', ['method' => 'POST', 'post' => ['token' => $token], 'uri' => '/pro_login.php'], $db, null);
 same('locale/magic link (pro_login.php, English URL): leaves NULL as NULL', null, $localeOf($db, 'alice@example.com'));
 [$db, $ids] = ms_auth_probe_db($authProbe, fn($pdo, $i) => $pdo->exec("UPDATE pro_users SET locale = 'en' WHERE id = {$i['alice']}"));
 $token = $magicToken($db, $ids['alice']);
-$authRequest('pro_login.php', ['method' => 'GET', 'get' => ['token' => $token], 'uri' => '/sv/pro_login.php'], $db, null);
+$authRequest('pro_login.php', ['method' => 'POST', 'post' => ['token' => $token], 'uri' => '/sv/pro_login.php'], $db, null);
 same('locale/magic link (pro_login.php): an en account stays en', 'en', $localeOf($db, 'alice@example.com'));
 
 // No column: every path still works (fail-open) — the answer is the same, nothing throws.
@@ -2370,7 +2366,7 @@ check('locale: the log holds no address next to a locale', strpos($r['log'], 'al
 
 // Scans.
 $authPhp = $authSrc('pro_auth.php');
-same('scan: proAuthRecordLocale() follows every INSERT INTO pro_users (3) and every sign-in path (4)', 7, substr_count($authPhp, 'proAuthRecordLocale(') - 1);
+same('scan: proAuthRecordLocale() follows every INSERT INTO pro_users (3) and every sign-in path in pro_auth.php (3)', 6, substr_count($authPhp, 'proAuthRecordLocale(') - 1);
 check('scan: proAuthRecordLocale() records only a non-default language, only onlyIfEmpty, never en', strpos($authPhp, 'proUserSetLocale($pdo, (int) $userId, $locale, true)') !== false
     && strpos($authPhp, '$locale === i18nDefaultLocale()') !== false && strpos($authPhp, "proUserSetLocale(\$pdo, (int) \$userId, 'en'") === false);
 check('scan: pro_login.php records the language at its magic-link sign-in', strpos($authSrc('pro_login.php'), 'proAuthRecordLocale($result[\'user_id\']);') !== false);
@@ -2436,7 +2432,7 @@ function ms_mail_capture(string $root, string $kind, array $opts = []): string
                     json_encode($kind === 'email_changed' ? ['new_email' => 'alice.new@example.com'] : ['password_hash' => password_hash('new-password-1', PASSWORD_DEFAULT)]),
                     $token, date('Y-m-d H:i:s', time() + 3600)]);
         });
-        ms_auth_probe_run($root, 'pro_auth.php', ['method' => 'GET', 'uri' => '/pro_auth.php', 'get' => ['confirm_profile_change' => $token], 'locales' => $locales, 'base_url' => 'https://example.test/'], $db, true, $env);
+        ms_auth_probe_run($root, 'pro_auth.php', ['method' => 'POST', 'uri' => '/pro_auth.php', 'post' => ['confirm_profile_change' => $token], 'locales' => $locales, 'base_url' => 'https://example.test/'], $db, true, $env);
     } else {
         [$db, $ids] = ms_auth_probe_db($root, function (PDO $pdo, array $ids) use ($account) {
             if ($account !== null) {

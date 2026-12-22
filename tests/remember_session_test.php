@@ -254,6 +254,7 @@ foreach (['pro_auth.php', 'TwoFactorAuth.php', 'pro_trial.php', 'referrals.php',
 }
 // pro_auth.php answers through t(): the language library and its catalogs (epic #428).
 symlink($repoRoot . '/lang', $probe . '/lang');
+symlink($repoRoot . '/partials', $probe . '/partials');
 file_put_contents($probe . '/config.php', $stub);
 file_put_contents($probe . '/restore.php', $restoreRunner);
 $dbPath = $probe . '/probe.sqlite';
@@ -354,7 +355,7 @@ check('B16. two devices for alice, one for bob', tokenCount($pdo, $alice) === 2 
 $confirm = bin2hex(random_bytes(24));
 $pdo->prepare("INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at) VALUES (?, 'set_password', ?, ?, ?)")
     ->execute([$alice, json_encode(['password_hash' => password_hash('new-horse', PASSWORD_DEFAULT)]), hash('sha256', $confirm), date('Y-m-d H:i:s', time() + 3600)]);
-$out = $run('pro_auth.php', ['method' => 'GET', 'get' => ['confirm_profile_change' => $confirm]]);
+$out = $run('pro_auth.php', ['method' => 'POST', 'post' => ['confirm_profile_change' => $confirm]]);
 check('B17. confirming a password change removes all of the account\'s tokens', strpos($out, 'Password change confirmed') !== false && tokenCount($pdo, $alice) === 0, $out);
 check('B18. and no one else\'s', tokenCount($pdo, $bob) === 1);
 
@@ -362,7 +363,7 @@ check('B18. and no one else\'s', tokenCount($pdo, $bob) === 1);
 $confirm = bin2hex(random_bytes(24));
 $pdo->prepare("INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at) VALUES (?, 'delete_account', '{}', ?, ?)")
     ->execute([$bob, hash('sha256', $confirm), date('Y-m-d H:i:s', time() + 3600)]);
-$out = $run('pro_auth.php', ['method' => 'GET', 'get' => ['confirm_profile_change' => $confirm]]);
+$out = $run('pro_auth.php', ['method' => 'POST', 'post' => ['confirm_profile_change' => $confirm]]);
 check('B19. deleting the account removes its tokens', (int) $pdo->query("SELECT COUNT(*) FROM pro_users WHERE id = {$bob}")->fetchColumn() === 0 && tokenCount($pdo, $bob) === 0, $out);
 
 // Magic link: the chosen period rides in the link.
@@ -398,11 +399,11 @@ check('C2. every session page restores through proSessionEndIfSuspended()', strp
 check('C3. a suspended session also loses its cookie', strpos($fn, 'proRememberForgetCurrent();') !== false);
 check('C4. sign-out removes the token server-side', strpos($src('pro_logout.php'), 'proRememberForgetCurrent();') !== false);
 $auth = $src('pro_auth.php');
-check('C5. pro_auth.php issues a token on all three password paths and the magic-link GET', substr_count($auth, 'proRememberIssue(') === 4);
+check('C5. pro_auth.php issues a token on all three password paths', substr_count($auth, 'proRememberIssue(') === 3);
 check('C6. pro_auth.php revokes on password change, email change, the email undo and deletion', substr_count($auth, 'proRememberRevokeAllFor(') === 4);
 $login = $src('pro_login.php');
 check('C7. pro_login.php issues after a magic-link sign-in', substr_count($login, 'proRememberIssue(') === 1);
-check('C8. pro_login.php never restores over a magic link', strpos($login, "if (!isset(\$_GET['token'])) {\n    proRememberRestoreSession();") !== false);
+check('C8. pro_login.php never restores over a magic link', strpos($login, "if (\$token === '') {\n    proRememberRestoreSession();") !== false);
 $cleanup = $src('cron/cleanup.php');
 check('C9. cron/cleanup.php sweeps expired tokens and a deleted inactive account\'s', strpos($cleanup, 'proRememberCleanup($pdo)') !== false && substr_count($cleanup, 'proRememberRevokeAllFor(') === 1);
 check('C10. the cookie is HttpOnly and SameSite=Lax', preg_match("~'httponly' => true,\s*'samesite' => 'Lax'~", $src('pro_remember.php')) === 1);

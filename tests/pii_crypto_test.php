@@ -208,6 +208,8 @@ foreach (['pro_auth.php', 'TwoFactorAuth.php', 'pro_trial.php', 'referrals.php',
 }
 // pro_auth.php answers through t(): the language library and its catalogs (epic #428).
 symlink($repoRoot . '/lang', $probe . '/lang');
+// The confirm and undo answers are pages (partials/link_page.php).
+symlink($repoRoot . '/partials', $probe . '/partials');
 file_put_contents($probe . '/config.php', probeStubConfig());
 $db = $probe . '/probe.sqlite';
 $log = $probe . '/probe.log';
@@ -275,7 +277,7 @@ function pendingRequest(PDO $pdo, int $userId, string $action, array $data, stri
     $token = bin2hex(random_bytes(24));
     $pdo->prepare('INSERT INTO pending_profile_changes (user_id, action, data, token, expires_at) VALUES (?, ?, ?, ?, ?)')
         ->execute([$userId, $action, json_encode($data), hash('sha256', $token), date('Y-m-d H:i:s', time() + 3600)]);
-    return ['method' => 'GET', 'get' => [$param => $token]];
+    return ['method' => 'POST', 'post' => [$param => $token]];
 }
 
 function userRow(PDO $pdo, string $email): ?array

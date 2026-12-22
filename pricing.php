@@ -49,6 +49,9 @@ require_once __DIR__ . '/pricing_helpers.php';
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
+if (function_exists('proSessionEndIfSuspended')) {
+    proSessionEndIfSuspended();
+}
 
 try {
     $paddle = paddleClientSettings($config);

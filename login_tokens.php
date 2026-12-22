@@ -148,13 +148,12 @@ if (!function_exists('loginTokenCreate')) {
     }
 }
 
-if (!function_exists('loginTokenConsume')) {
+if (!function_exists('loginTokenFind')) {
     /**
-     * Verify and consume a magic-link token in one step. Returns
-     * ['user_id' => ..., 'email' => ...] when this call claimed a valid,
-     * unused, unexpired token, otherwise null.
+     * The row behind a magic-link token that can still be used (known, unused,
+     * unexpired), otherwise null. Claims nothing.
      */
-    function loginTokenConsume(PDO $pdo, string $token): ?array
+    function loginTokenFind(PDO $pdo, string $token): ?array
     {
         if (!authTokenIsValidFormat($token)) {
             return null;
@@ -167,6 +166,22 @@ if (!function_exists('loginTokenConsume')) {
         $stmt->execute(authTokenLookupValues($token));
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row || $row['used'] || authTokenIsExpired($row['expires_at'])) {
+            return null;
+        }
+        return $row;
+    }
+}
+
+if (!function_exists('loginTokenConsume')) {
+    /**
+     * Verify and consume a magic-link token in one step. Returns
+     * ['user_id' => ..., 'email' => ...] when this call claimed a valid,
+     * unused, unexpired token, otherwise null.
+     */
+    function loginTokenConsume(PDO $pdo, string $token): ?array
+    {
+        $row = loginTokenFind($pdo, $token);
+        if ($row === null) {
             return null;
         }
         // Atomic claim: only the request whose UPDATE flips used 0 -> 1 wins.

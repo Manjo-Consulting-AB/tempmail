@@ -83,7 +83,7 @@ function createLoginToken($userId, $validMinutes = 30) {
 }
 
 // Hjälpfunktion: verifiera och förbruka en magic link-token i ett enda steg.
-// Delad av pro_login.php och GET-token-endpointen nedan så att formatvalidering,
+// Anropas av pro_login.php när sidans knapp postar token, så att formatvalidering,
 // engångsanvändning och utgångskontroll bara finns på ett ställe (se issue #12).
 // Returnerar ['user_id' => ..., 'email' => ...] vid en giltig, oanvänd token
 // (och markerar den som använd, atomiskt), annars null. Se login_tokens.php.
@@ -188,10 +188,10 @@ function sendLoginEmail($email, $token, $userId = null, int $stayDays = 0) {
 // (register_account, se documentaion/ACCOUNT_TIERS.md §4). Byggd som
 // sendLoginEmail() ovan - samma From-header, samma mail()-anrop med envelope,
 // samma logg-hantering, samma försiktighet med att inte logga token i
-// produktion. Länken pekar på pro_login.php?token=..., som konsumerar token
-// via consumeLoginToken() och - om kontot är overifierat - sätter
-// email_verified_at samtidigt som den loggar in. Verifiering och första
-// inloggning blir alltså samma klick.
+// produktion. Länken pekar på pro_login.php?token=..., där knappen på sidan
+// konsumerar token via consumeLoginToken() och - om kontot är overifierat -
+// sätter email_verified_at samtidigt som den loggar in. Verifiering och första
+// inloggning blir alltså samma knapptryck.
 function sendVerificationEmail(string $email, string $token, ?int $userId = null): bool {
     global $config;
     $locale = proMailLocale($userId, true);
@@ -606,10 +606,35 @@ function send_2fa_recovery_code_used_email($userId) {
     }
 }
 
+/**
+ * The page a mailed link ends on (partials/link_page.php): one message, or one
+ * error, and a way back to the site. Ends the request.
+ */
+function proAuthLinkResult(string $message, bool $failed = true, int $status = 200): void {
+    require_once __DIR__ . '/partials/link_page.php';
+    http_response_code($status);
+    ms_link_page(['title' => t('auth.link.result.title'), $failed ? 'error' : 'lead' => $message]);
+    exit;
+}
+
+/**
+ * The page a confirm or undo link opens: what will happen, and the button that
+ * does it. The token travels in the POST body. Ends the request.
+ */
+function proAuthLinkForm(string $kind, string $param, string $token): void {
+    require_once __DIR__ . '/partials/link_page.php';
+    ms_link_page([
+        'title' => t("auth.link.$kind.title"),
+        'lead' => t("auth.link.$kind.lead"),
+        'form' => ['action' => 'pro_auth.php', 'fields' => [$param => $token], 'submit' => t("auth.link.$kind.submit")],
+    ]);
+    exit;
+}
+
 // Endpointerna nedan ska bara köras när pro_auth.php anropas direkt — inte när
 // filen require:as från pro_login.php enbart för consumeLoginToken(). Annars
-// skulle t.ex. GET-token-grenen nedan konsumera token och avsluta requesten
-// innan pro_login.php hunnit rendera sin HTML-sida.
+// skulle en endpoint nedan kunna svara och avsluta requesten innan
+// pro_login.php hunnit rendera sin HTML-sida.
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)):
 
 // The page that called says which language it is in (X-MS-Locale); a link opened
@@ -1323,69 +1348,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// Endpoint: verifiera token och logga in
+// Sign-in links are handled by pro_login.php: an older link to this file is
+// sent on there, with its "Stay signed in" period.
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
-    $token = trim((string) $_GET['token']);
-
-    $result = consumeLoginToken($token);
-    if ($result === null) {
-        echo "Invalid or expired link.";
-        exit;
+    $query = ['token' => is_string($_GET['token']) ? trim($_GET['token']) : ''];
+    $stayDays = proRememberNormaliseDays($_GET['stay'] ?? 0);
+    if ($stayDays > 0) {
+        $query['stay'] = $stayDays;
     }
-
-    // Magic link is itself two factors (knowledge of the address + inbox
-    // access) — it must never trigger a pending_2fa challenge, and any
-    // leftover half-login from a password attempt must not survive into
-    // this session. See documentaion/2FA_DESIGN.md.
-    session_start();
-    unset($_SESSION['pending_2fa']);
-    session_regenerate_id(true);
-    proSessionSignIn($pdo, $result['user_id'], $result['email'], 'magic_link');
-    proAuthRecordLocale($result['user_id']);
-    proRememberIssue((int) $result['user_id'], proRememberNormaliseDays($_GET['stay'] ?? 0));
-    // Back to where the sign-in started, when something asked to be resumed
-    // (after_login.php — the OAuth consent page today); otherwise to the
-    // dashboard, which loads the user's latest active temp address.
-    header('Location: ' . (afterLoginTake() ?? 'pro.php'));
+    header('Referrer-Policy: same-origin');
+    header('Cache-Control: no-store');
+    header('Location: pro_login.php?' . http_build_query($query));
     exit;
 }
 
 // Endpoint: confirm pending profile change (password/email)
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'])) {
-    $token = trim((string) $_GET['confirm_profile_change']);
+// GET only shows what the link does; the change itself takes the same-origin
+// POST of that page's button.
+if (($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change']))
+    || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_profile_change']))) {
+    $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+    $token = $isPost ? $_POST['confirm_profile_change'] : $_GET['confirm_profile_change'];
+    $token = is_string($token) ? trim($token) : '';
+    if ($isPost && !requireSameOriginRequest()) {
+        logMessage('WARNING', 'Rejected cross-origin confirm_profile_change request');
+        proAuthLinkResult(t('auth.error.bad_origin'), true, 403);
+    }
     global $pdo;
     try {
         // Validates the format and matches the stored hash (login_tokens.php).
         $row = pendingChangeFindByToken($pdo, $token);
         if (!$row) {
-            echo "Invalid or expired link.";
-            exit;
+            proAuthLinkResult(t('auth.login.error.invalid_link'));
         }
         // An undo link is only good on the undo endpoint below.
         if (strncmp((string) $row['action'], 'undo_', 5) === 0) {
-            echo "Invalid or expired link.";
-            exit;
+            proAuthLinkResult(t('auth.login.error.invalid_link'));
         }
         if ($row['used']) {
-            echo "This link has already been used.";
-            exit;
+            proAuthLinkResult(t('auth.link.used'));
         }
         if (authTokenIsExpired($row['expires_at'])) {
-            echo "This link has expired.";
-            exit;
+            proAuthLinkResult(t('auth.link.expired'));
+        }
+        // The page speaks the account's language (else the browser's).
+        i18nUseAppLocale($pdo, (int) $row['user_id'], $_SERVER, $config['i18n'] ?? []);
+
+        if (!$isPost) {
+            $kinds = ['update_email' => 'email', 'set_password' => 'password', 'delete_account' => 'delete'];
+            if (!isset($kinds[$row['action']])) {
+                proAuthLinkResult(t('auth.link.unknown_action'));
+            }
+            proAuthLinkForm($kinds[$row['action']], 'confirm_profile_change', $token);
         }
 
-        // Atomically claim this token before doing any work. Email link
-        // scanners/prefetchers (Safe Links, antivirus gateways, etc.) can
-        // fetch this URL on their own, close in time to the user's real
-        // click. Without this, both requests would pass the `used` check
-        // above and race to run the same deletes concurrently, which can
+        // Atomically claim this token before doing any work. Without this,
+        // two submits of the form would both pass the `used` check above and
+        // race to run the same deletes concurrently, which can
         // deadlock in MySQL - one request's transaction fails with "An
         // error occurred..." even though the other one already completed
         // the action (e.g. the account really was deleted).
         if (!pendingChangeClaim($pdo, (int) $row['id'])) {
-            echo "This link has already been used.";
-            exit;
+            proAuthLinkResult(t('auth.link.used'));
         }
 
         $userId = (int)$row['user_id'];
@@ -1410,21 +1434,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
         if ($action === 'update_email') {
             $newEmail = $data['new_email'] ?? '';
             if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
-                echo "Invalid email in request.";
-                exit;
+                proAuthLinkResult(t('auth.link.invalid_email'));
             }
             // Without the keys the new address could not be looked up (the
             // "taken" check would find nothing) nor found at the next login.
             if (!piiEmailRequireKeys('confirm email change')) {
-                echo "An error occurred during confirmation.";
-                exit;
+                proAuthLinkResult(t('auth.link.error_confirm'));
             }
             // Ensure still not taken
             $check = $pdo->prepare("SELECT id FROM pro_users WHERE email_hash = ? AND id <> ? LIMIT 1");
             $check->execute([piiEmailLookupHash($newEmail), $userId]);
             if ($check->fetch()) {
-                echo "The email address is already taken by another user.";
-                exit;
+                proAuthLinkResult(t('auth.link.email_taken'));
             }
             // Fetch old email before applying change so we can notify it and offer undo
             $oldEmail = (string) (proUserEmail($pdo, $userId) ?? '');
@@ -1493,13 +1514,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                 }
             }
 
-            echo "Email change confirmed. Your new email is: " . htmlspecialchars($newEmail);
-            exit;
+            proAuthLinkResult(t('auth.link.email_changed', ['email' => $newEmail]), false);
         } elseif ($action === 'set_password') {
             $hash = $data['password_hash'] ?? '';
             if (empty($hash)) {
-                echo "Invalid request.";
-                exit;
+                proAuthLinkResult(t('auth.link.invalid_request'));
             }
             // Apply password change. There is no undo for a password. Update password and set password_changed_at.
             try {
@@ -1525,6 +1544,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                 $u = $pdo->prepare("UPDATE pro_users SET password_hash = ? WHERE id = ?");
                 $u->execute([$hash, $userId]);
             }
+
+            // Changes asked for before this one and not yet confirmed are
+            // cancelled. An undo link stays usable.
+            $pdo->prepare("UPDATE pending_profile_changes SET used = 1 WHERE user_id = ? AND used = 0 AND action <> 'undo_update_email'")
+                ->execute([$userId]);
 
             // A password change invalidates any "remember this browser"
             // cookies — see documentaion/2FA_DESIGN.md §2 — every device kept
@@ -1561,8 +1585,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                 proSessionBind($pdo, $userId);
             }
 
-            echo "Password change confirmed. You can now log in with your new password.";
-            exit;
+            proAuthLinkResult(t('auth.link.password_changed'), false);
             } elseif ($action === 'delete_account') {
                 // Apply account deletion: remove pro user and related pro data
                 try {
@@ -1667,17 +1690,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
                         // ignore
                     }
 
-                    echo "Your Mail Shield account has been deleted.";
-                    exit;
+                    proAuthLinkResult(t('auth.link.deleted'), false);
                 } catch (Exception $e) {
                     if ($pdo->inTransaction()) $pdo->rollBack();
                     logMessage('ERROR', 'Failed deleting pro account via confirmation', ['user_id' => $userId, 'error' => $e->getMessage()]);
-                    echo "An error occurred while deleting your account.";
-                    exit;
+                    proAuthLinkResult(t('auth.link.error_delete'));
                 }
         } else {
-            echo "Unknown action type.";
-            exit;
+            proAuthLinkResult(t('auth.link.unknown_action'));
         }
     } catch (Exception $e) {
         if (function_exists('logMessage')) {
@@ -1685,29 +1705,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['confirm_profile_change'
         } else {
             error_log('Failed applying pending_profile_changes: ' . $e->getMessage());
         }
-        echo "An error occurred during confirmation.";
-        exit;
+        proAuthLinkResult(t('auth.link.error_confirm'));
     }
 }
 
 // Endpoint: undo a recently applied profile change (from old-email notification)
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change'])) {
-    $token = trim((string) $_GET['undo_profile_change']);
+// GET only shows what the link does; the change itself takes the same-origin
+// POST of that page's button.
+if (($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
+    || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['undo_profile_change']))) {
+    $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+    $token = $isPost ? $_POST['undo_profile_change'] : $_GET['undo_profile_change'];
+    $token = is_string($token) ? trim($token) : '';
+    if ($isPost && !requireSameOriginRequest()) {
+        logMessage('WARNING', 'Rejected cross-origin undo_profile_change request');
+        proAuthLinkResult(t('auth.error.bad_origin'), true, 403);
+    }
     global $pdo;
     try {
         // Validates the format and matches the stored hash (login_tokens.php).
         $row = pendingChangeFindByToken($pdo, $token);
         if (!$row) {
-            echo "Invalid or expired link.";
-            exit;
+            proAuthLinkResult(t('auth.login.error.invalid_link'));
         }
         if ($row['used']) {
-            echo "This link has already been used or revoked.";
-            exit;
+            proAuthLinkResult(t('auth.link.used_or_revoked'));
         }
         if (authTokenIsExpired($row['expires_at'])) {
-            echo "This link has expired.";
-            exit;
+            proAuthLinkResult(t('auth.link.expired'));
+        }
+        i18nUseAppLocale($pdo, (int) $row['user_id'], $_SERVER, $config['i18n'] ?? []);
+        if (!$isPost) {
+            if ($row['action'] !== 'undo_update_email') {
+                proAuthLinkResult(t('auth.link.unknown_action'));
+            }
+            proAuthLinkForm('undo', 'undo_profile_change', $token);
         }
 
         $userId = (int)$row['user_id'];
@@ -1718,25 +1750,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
             // Without the keys neither the stored address can be read nor the
             // reverted one be found at login.
             if (!piiEmailRequireKeys('undo email change')) {
-                echo "An error occurred during revert.";
-                exit;
+                proAuthLinkResult(t('auth.link.error_revert'));
             }
             $oldEmail = (string) (piiEmailOpen($data['old_email_enc'] ?? null, ['user_id' => $userId]) ?? '');
             if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL)) {
-                echo "Invalid email in request.";
-                exit;
+                proAuthLinkResult(t('auth.link.invalid_email'));
             }
             $check = $pdo->prepare("SELECT id FROM pro_users WHERE email_hash = ? AND id <> ? LIMIT 1");
             $check->execute([piiEmailLookupHash($oldEmail), $userId]);
             if ($check->fetch()) {
-                echo "The email address is already taken by another user.";
-                exit;
+                proAuthLinkResult(t('auth.link.email_taken'));
             }
             // Atomically claim the undo token before reverting, so two
             // concurrent requests cannot both apply the revert.
             if (!pendingChangeClaim($pdo, (int) $row['id'])) {
-                echo "This link has already been used or revoked.";
-                exit;
+                proAuthLinkResult(t('auth.link.used_or_revoked'));
             }
             // Revert email back to oldEmail (and its email_enc/email_hash, same statement)
             $pii = piiEmailWriteFields('pro_users', $oldEmail);
@@ -1754,11 +1782,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
             TwoFactorAuth::revokeAllTrustedDevices($userId);
             proRememberRevokeAllFor($userId);
             mcpTokensRevokeAllFor($userId);
-            echo "Email change reverted. Your email is now: " . htmlspecialchars($oldEmail);
-            exit;
+            proAuthLinkResult(t('auth.link.reverted', ['email' => $oldEmail]), false);
         } else {
-            echo "Unknown action type.";
-            exit;
+            proAuthLinkResult(t('auth.link.unknown_action'));
         }
     } catch (Exception $e) {
         if (function_exists('logMessage')) {
@@ -1766,8 +1792,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['undo_profile_change']))
         } else {
             error_log('Failed applying undo pending_profile_changes: ' . $e->getMessage());
         }
-        echo "An error occurred during revert.";
-        exit;
+        proAuthLinkResult(t('auth.link.error_revert'));
     }
 }
 
