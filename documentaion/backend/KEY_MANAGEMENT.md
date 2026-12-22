@@ -4,6 +4,8 @@
 
 Ett RSA-2048-nyckelpar per Pro-konto (`pro_users.agent_signing_*`), privata nyckeln krypterad med KEK. Publika nyckeln bäddas in i `agent.php` vid nedladdning. Vid rotation (knappen eller `cron/rotate_signing_keys.php`) får varje konfigurerad agent först den nya publika nyckeln i ett anrop signerat med den gamla privata. Cron behåller den gamla nyckeln om inte minst en agent tog emot den nya; knappen roterar ändå och rapporterar vilka som måste laddas ner på nytt. Avsnittet "Nyckelrotation" nedan beskriver inte längre hur det fungerar.
 
+Schemat (`client_scripts` och kolumnerna `pro_users.agent_signing_*`) skapas av `php migrate_client_agent.php`. KEK-filen skapas för hand utanför webroot (`openssl rand -hex 32`, rättigheter 600) och pekas ut av `CLIENT_BACKEND_KEK_PATH`; `php check_signing_keys.php` kontrollerar båda. Går KEK-filen förlorad kan de lagrade privata nycklarna inte läsas: nya skapas, och varje agent måste laddas ner på nytt.
+
 ---
 
 ## Syfte
