@@ -165,17 +165,20 @@ till samma endpoint, `register_account` i `pro_auth.php`.
 1. Besökaren fyller i e-post, lösenord och lösenordsbekräftelse. I pro-läget
    dessutom en voucherkod.
 2. Endpointet validerar, rate limit-kontrollerar och skapar en rad i `pro_users`
-   med `email_verified_at = NULL`, `address_ttl_days = 1` och `password_hash`
-   satt via `password_hash(..., PASSWORD_DEFAULT)`.
+   med `email_verified_at = NULL`, `address_ttl_days = 1` och `password_hash =
+   NULL`. Hashen av det angivna lösenordet sparas bara knuten till länken som
+   skickas (`pending_profile_changes`, `login_tokens.php`).
 3. I pro-läget löses voucherkoden in i samma flöde via
    `redeemVoucherForEmail()`. Går inlösen inte igenom skapas inget Pro-konto.
 4. Ett verifieringsmail skickas med en engångstoken (samma `login_tokens`-tabell
    och samma tokenformat som magic link).
-5. Länken går till `pro_login.php?token=…`, som redan konsumerar token och
-   loggar in. Är kontot overifierat sätts `email_verified_at = NOW()` där.
+5. Länken går till `pro_login.php?token=…`. Är kontot overifierat och har ett
+   lösenord att bekräfta, ber sidan om det innan token förbrukas: rätt lösenord
+   gör det till kontots lösenord, "fortsätt utan lösenord" lämnar kontot utan.
+   I samma steg sätts `email_verified_at = NOW()` och användaren loggas in.
 
-Verifiering och första inloggning är alltså samma klick. Ingen separat
-"verifierad, logga nu in"-sida behövs.
+Det gäller även rader från tidigare med lösenordet redan i `pro_users`. Ett
+lösenord börjar alltså bara gälla när den som öppnat länken har skrivit det.
 
 ### 4.2 Anti-missbruk
 
@@ -201,7 +204,7 @@ en kontoenumerator.
 |---|---|
 | Ingen rad finns | Skapa konto, skicka verifieringsmail |
 | Verifierat konto finns | Skapa inget. Skicka ett "du har redan ett konto"-mail med länk till inloggning |
-| Overifierat konto, yngre än 24 h | Skicka om verifieringsmailet. Skapa inget nytt |
+| Overifierat konto, yngre än 24 h | Skicka en ny verifieringslänk, knuten till det lösenord som angavs nu. Skapa inget nytt |
 | Overifierat konto, äldre än 24 h | Skriv över raden med de nya uppgifterna och skicka nytt verifieringsmail |
 
 Sista raden är skyddet mot e-postsquatting: utan den kan vem som helst
@@ -345,17 +348,15 @@ svarar true, så det är `MAILBOX_QUOTA_PRO_BYTES` (100 MB) som gäller. När
 perioden tar slut går kontot tillbaka till 10 MB, och överskjutande mejl
 trimmas äldst först när nästa mejl kommer in (avsnitt 6.1 punkt 5).
 
-Fyra vägar registrerar en adress i `pro_trial_claims`, via
+Tre vägar registrerar en adress i `pro_trial_claims`, via
 `proTrialRecordClaim()` i `pro_trial.php`:
 
 - första verifieringen i `pro_login.php`, när `email_verified_at` går från
   NULL till satt;
-- ett kontos skapande via voucher (`redeemVoucherForEmail()` i `pro_auth.php`),
-  eftersom kontot då redan är verifierat;
 - en bekräftad e-postbytesbegäran (`update_email`-flödet i `pro_auth.php`).
 
 **Bara den första av dessa - första verifieringen - beviljar en provperiod**
-(`proTrialGrantOnVerification()`). De övriga tre registrerar bara adressen, så
+(`proTrialGrantOnVerification()`). De övriga två registrerar bara adressen, så
 att den räknas som sedd utan att ge Pro. En adress registreras aldrig bara för
 att ett formulär skickas in - annars skulle vem som helst kunna göra slut på
 någon annans provperiod genom att fylla i deras adress.

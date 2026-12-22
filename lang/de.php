@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Ungültige Anfrage',
     'auth.message.voucher_redeemed'       => 'Gutscheincode erfolgreich eingelöst',
     'auth.message.check_email'            => 'Prüfe dein E-Mail-Postfach, um die Erstellung deines Kontos abzuschließen',
+    'auth.confirm.title' => 'Bestätige dein Passwort',
+    'auth.confirm.sub' => 'Gib das Passwort ein, das du bei der Registrierung gewählt hast. Es gilt, sobald du es hier bestätigt hast.',
+    'auth.confirm.submit' => 'Bestätigen und anmelden',
+    'auth.confirm.skip_hint' => 'Du hast dich nicht selbst registriert oder das Passwort vergessen? Fahre ohne Passwort fort. Du kannst später in deinem Profil eines festlegen.',
+    'auth.confirm.skip' => 'Ohne Passwort fortfahren',
+    'auth.confirm.error' => 'Das ist nicht das Passwort zu diesem Link. Versuche es erneut oder fahre ohne Passwort fort.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Ungültige E-Mail-Adresse',
