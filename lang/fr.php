@@ -1097,6 +1097,7 @@ return [
     'contact.error.invalid_category' => 'Catégorie sélectionnée invalide',
     'contact.error.message_required' => 'Le message est obligatoire',
     'contact.error.too_long' => 'Message trop long (max {max} caractères)',
+    'contact.error.rate_limited' => 'Tu as envoyé trop de messages. Réessaie plus tard.',
     'welcome.meta.title' => 'Merci · Mail Shield',
     'welcome.meta.desc' => 'Ton paiement Mail Shield a bien été effectué.',
     'welcome.heading' => 'Merci pour ton achat',

@@ -65,7 +65,8 @@ CREATE TABLE stored_emails (
     subject TEXT NULL,
     body_html TEXT NULL,
     body_text TEXT NULL,
-    received_at TEXT NULL
+    received_at TEXT NULL,
+    expires_at TEXT NULL
 );
 
 CREATE TABLE email_attachments (
@@ -379,6 +380,21 @@ ms_test_same('4f. a second call shows the same token', $addrTokenV1, $res2['toke
 
 $respFeed = ms_feed_fetch($probePort, $addrTokenV1);
 ms_test_check('4g. the per-address token resolves via pro_feed.php', str_contains($respFeed, '<rss version="2.0">'));
+
+// Mail that has expired but is not yet removed by the cleanup job is not listed.
+$res = ms_feed_action($probe, 'feed_get_token', [], $userA);
+$accountToken = (string) ($res['token'] ?? '');
+$pdo = ms_test_refresh_db(ms_test_probe_sqlite($probe));
+$mail = $pdo->prepare('INSERT INTO stored_emails (temp_email_id, subject, body_text, received_at, expires_at) VALUES (?, ?, ?, ?, ?)');
+foreach (['NotYetExpired' => date('Y-m-d H:i:s', time() + 3600), 'NoExpiry' => null, 'PastItsExpiry' => date('Y-m-d H:i:s', time() - 60)] as $subject => $expiresAt) {
+    $mail->execute([$addrA, $subject, 'x', date('Y-m-d H:i:s', time() - 7200), $expiresAt]);
+}
+foreach (['account' => $accountToken, 'address' => $addrTokenV1] as $kind => $feedToken) {
+    $listed = ms_feed_fetch($probePort, $feedToken);
+    ms_test_check("4g. the {$kind} feed lists mail that has not expired or has no expiry", str_contains($listed, 'NotYetExpired') && str_contains($listed, 'NoExpiry'), substr($listed, 0, 600));
+    ms_test_check("4g. the {$kind} feed leaves out expired mail", str_contains($listed, '<rss') && !str_contains($listed, 'PastItsExpiry'));
+}
+$pdo->exec('DELETE FROM stored_emails');
 
 $res3 = ms_feed_action($probe, 'address_feed_regenerate', ['id' => $addrA], $userA);
 $addrTokenV2 = (string) ($res3['token'] ?? '');

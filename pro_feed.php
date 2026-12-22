@@ -205,6 +205,7 @@ try {
              FROM stored_emails se
              JOIN temp_emails te ON se.temp_email_id = te.id
              WHERE te.pro_user_id = ?
+               AND (se.expires_at IS NULL OR se.expires_at > NOW())
              ORDER BY se.received_at DESC
              LIMIT ?"
         );
@@ -251,6 +252,7 @@ try {
             "SELECT se.id, se.from_address, se.subject, se.body_html, se.body_text, se.received_at
              FROM stored_emails se
              WHERE se.temp_email_id = ?
+               AND (se.expires_at IS NULL OR se.expires_at > NOW())
              ORDER BY se.received_at DESC
              LIMIT ?"
         );

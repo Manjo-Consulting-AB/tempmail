@@ -105,6 +105,9 @@ if (!function_exists('abuseGuardSettings')) {
             'oauth_authorize_ip_day' => $int('oauth_authorize_ip_day', 100, 1),
             'oauth_authorize_user_hour' => $int('oauth_authorize_user_hour', 30, 1),
             'oauth_authorize_user_day' => $int('oauth_authorize_user_day', 100, 1),
+            // Contact form messages per account (pro_contact.php).
+            'contact_user_hour' => $int('contact_user_hour', 5, 1),
+            'contact_user_day' => $int('contact_user_day', 20, 1),
             // Address creation.
             'generate_ip_hour' => $int('generate_ip_hour', 10, 1),
             'generate_ip_day' => $int('generate_ip_day', 30, 1),

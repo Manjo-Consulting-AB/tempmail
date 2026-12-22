@@ -6,6 +6,7 @@
 
 define('TEMPMAIL_APP', true);
 require_once 'config.php';
+require_once __DIR__ . '/abuse_guard.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
@@ -24,8 +25,9 @@ if (empty($_SESSION['pro_user_id'])) {
     exit;
 }
 
-$userEmail = $_SESSION['pro_user_email'] ?? '';
-$userId = $_SESSION['pro_user_id'];
+$userId = (int) $_SESSION['pro_user_id'];
+// The account's address as it is now, not the one the session was opened with.
+$userEmail = proUserEmail($pdo, $userId) ?? '';
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -58,13 +60,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // Without an address there is nowhere to reply to (proUserEmail() logged why).
+    if ($userEmail === '') {
+        echo json_encode(['success' => false, 'error' => t('contact.failed')]);
+        exit;
+    }
+
+    // Per-account limit on messages that would be sent. Fail-open, like the
+    // rest of the abuse guard.
+    try {
+        if (abuseGuardAvailable()) {
+            $settings = abuseGuardSettings();
+            $limit = abuseRateLimit($pdo, [
+                ['contact_user', (string) $userId, $settings['contact_user_hour'], 3600],
+                ['contact_user', (string) $userId, $settings['contact_user_day'], 86400],
+            ], time());
+            if ($limit['limited']) {
+                if ($limit['first']) {
+                    logMessage('WARNING', 'Contact form rate limit reached', ['user_id' => $userId]);
+                }
+                echo json_encode(['success' => false, 'rate_limited' => true, 'error' => t('contact.error.rate_limited')]);
+                exit;
+            }
+        }
+    } catch (Throwable $e) {
+        logMessage('WARNING', 'Contact form rate limit check failed', ['error' => $e->getMessage(), 'user_id' => $userId]);
+    }
+
     // Previously this block only fetched pro_expires_at (unrelated - needed for the
     // page render below) and fell through without ever storing/sending the message
     // or returning JSON, so every contact form submission was silently discarded.
     logMessage('INFO', 'Pro contact form submission', [
         'user_id' => $userId,
-        'category' => $category,
-        'message' => $message
+        'length' => strlen($message)
     ]);
 
     try {
