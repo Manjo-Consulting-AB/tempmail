@@ -1,5 +1,15 @@
 # API_SPECIFICATION.md - Webhook & API-Specifikation
 
+## Nuvarande implementation (gäller före exemplen nedan)
+
+- `POST https://<host>/<sökväg>/agent.php?script_id=<id>`, signatur i headern `X-Client-Webhook-Signature: rsa-sha256=<base64>` över den råa bodyn (inget `signature`-fält i JSON).
+- `script_id` i bodyn måste vara samma som i URL:en. `action` är `update_lists` eller `run_cycle`.
+- `data.signing_public_key` byter nyckel endast när anropet är signerat med den nyckel agenten redan har.
+- En lista som finns med ersätter den lagrade, även om den är tom; en utelämnad lista lämnas orörd.
+- Avvisade anrop får HTTP 400/401/403/409.
+
+---
+
 ## Webhook: Update Lists
 
 ### Request Format
@@ -53,7 +63,7 @@ Content-Type: application/json
 | `action` | string | "update_lists" - typ av webhook |
 | `data.whitelist` | array | Array av email/domäner att vitlista (kan innehålla wildcards) |
 | `data.blacklist` | array | Array av email/domäner att svartlista |
-| `data.greylist_days` | integer | Antal dagar för grålist innan radering |
+| `data.greylist_days` | integer | Mail äldre än så många dagar raderas; 0 = av (standard) |
 | `signature` | string | RSA-SHA256 signatur över payload (utan signature-fältet) |
 
 ---

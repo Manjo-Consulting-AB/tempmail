@@ -94,7 +94,7 @@ $userEmail = $_SESSION['pro_user_email'] ?? '';
 
                 <div class="ms-article ms-agent__article">
                     <ol>
-                        <li>Upload <code>agent.php</code> and <code>install.php</code> to your server.</li>
+                        <li>Upload <code>agent.php</code> and <code>install.php</code> to your server. Your download of <code>agent.php</code> carries your verification key, and syncs need HTTPS on your server.</li>
                         <li>Run the installer over SSH: <code>php install.php --install</code></li>
                         <li>The installer saves its private files outside your web root, so no environment variable is needed on most hosts.</li>
                         <li>Come back here and press <strong>Run cycle</strong>.</li>
@@ -187,8 +187,9 @@ return [
                                     <input id="targetPath" class="form-control" placeholder="/client/agent/agent.php" />
                                 </div>
                                 <div class="ms-agent__field">
-                                    <label class="form-label" for="greylistDays">Greylist days</label>
-                                    <input id="greylistDays" type="number" min="0" max="365" class="form-control" />
+                                    <label class="form-label" for="greylistDays">Delete mail older than (days)</label>
+                                    <input id="greylistDays" type="number" min="0" max="365" class="form-control" aria-describedby="greylistDaysHelp" />
+                                    <div id="greylistDaysHelp" class="form-text">Mail older than this many days is DELETED from your mailbox, except from whitelisted senders. 0 turns this off.</div>
                                 </div>
                                 <div class="ms-agent__field ms-agent__field--full">
                                     <button type="submit" class="btn btn-primary">Save settings</button>
@@ -483,7 +484,7 @@ return [
         document.getElementById('scriptLabel').value = script.label || '';
         document.getElementById('targetHost').value = script.target_host || '';
         document.getElementById('targetPath').value = script.target_path || '/client/agent/agent.php';
-        document.getElementById('greylistDays').value = script.greylist_days || 30;
+        document.getElementById('greylistDays').value = script.greylist_days ?? 0;
         renderList('whitelist', script.whitelist || []);
         renderList('blacklist', script.blacklist || []);
         renderSpamFilters(script.spam_filters || []);

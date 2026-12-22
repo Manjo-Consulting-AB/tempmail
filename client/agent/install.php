@@ -52,12 +52,15 @@ function clientAgentInstallUpdateEmbeddedConfig(string $privateRoot, string $def
         . "$" . "clientAgentEmbeddedConfig = [\n"
         . "    'private_root' => " . var_export($privateRoot, true) . ",\n"
         . "    'default_script_id' => " . var_export($defaultScriptId, true) . ",\n"
+        . "    'signing_public_key' => " . var_export(clientAgentGetEmbeddedPublicKey(), true) . ",\n"
         . "];\n"
         . "/* CLIENT_AGENT_INSTALL_CONFIG_END */";
 
-    $updated = preg_replace(
+    $updated = preg_replace_callback(
         '/\/\* CLIENT_AGENT_INSTALL_CONFIG_START \*\/.*?\/\* CLIENT_AGENT_INSTALL_CONFIG_END \*\//s',
-        $replacement,
+        static function () use ($replacement): string {
+            return $replacement;
+        },
         $source,
         1
     );
@@ -86,10 +89,10 @@ function clientAgentRunInstaller(?string $scriptIdArg = null): int {
     $embeddedDefaultScriptId = function_exists('clientAgentGetEmbeddedDefaultScriptId') ? clientAgentGetEmbeddedDefaultScriptId() : '';
     $defaultScriptId = is_string($scriptIdArg) && trim($scriptIdArg) !== ''
         ? trim($scriptIdArg)
-        : ($embeddedDefaultScriptId !== '' ? $embeddedDefaultScriptId : 'demo');
+        : $embeddedDefaultScriptId;
     $scriptId = trim(clientAgentInstallPrompt('Script ID to configure', $defaultScriptId));
-    if ($scriptId === '') {
-        fwrite(STDERR, "Script ID is required." . PHP_EOL);
+    if (!clientAgentIsValidScriptId($scriptId)) {
+        fwrite(STDERR, "Script ID is required: 6-64 characters a-z and 0-9, as shown on the Client Agent page." . PHP_EOL);
         return 1;
     }
 
@@ -204,7 +207,10 @@ function clientAgentRunInstaller(?string $scriptIdArg = null): int {
 
     fwrite(STDOUT, PHP_EOL . "Installation complete for script_id: {$scriptId}" . PHP_EOL);
     fwrite(STDOUT, "Installed private config and embedded runtime settings." . PHP_EOL);
-    fwrite(STDOUT, "Next: run agent with cron or URL trigger." . PHP_EOL);
+    fwrite(STDOUT, "Next: run \"php agent.php\" from cron. A plain web visit does not start a run." . PHP_EOL);
+    if (clientAgentGetEmbeddedPublicKey() === '') {
+        fwrite(STDERR, "Warning: this agent.php carries no verification key and will refuse every sync. Download it again while signed in." . PHP_EOL);
+    }
 
     return 0;
 }

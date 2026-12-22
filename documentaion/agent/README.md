@@ -67,7 +67,7 @@ POST https://user.example.se/mailfilter_abc123xyz.php?action=update_lists
   "public_key": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----",
   "whitelist": ["tony@example.com", "boss@company.com"],
   "blacklist": ["spam@evil.com"],
-  "greylist_days": 30,
+  "greylist_days": 0,
   "logging_enabled": true,
   "last_run": "2026-06-29T14:30:00Z",
   "last_webhook_timestamp": "1970-01-01T00:00:00Z"
