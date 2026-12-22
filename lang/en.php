@@ -431,7 +431,6 @@ return [
     'auth.error.session_expired'          => 'Login session expired. Please sign in again.',
     'auth.error.incorrect_code'           => 'Incorrect code',
     'auth.error.unknown_action'           => 'Unknown request',
-    'auth.message.voucher_redeemed'       => 'Voucher redeemed successfully',
     'auth.message.check_email'            => 'Check your email to finish creating your account',
     'auth.confirm.title' => 'Confirm your password',
     'auth.confirm.sub' => 'Type the password you chose when you registered. It starts working once you have confirmed it here.',

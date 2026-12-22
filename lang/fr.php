@@ -427,7 +427,6 @@ return [
     'auth.error.session_expired'          => 'La session de connexion a expiré. Connecte-toi à nouveau.',
     'auth.error.incorrect_code'           => 'Code incorrect',
     'auth.error.unknown_action'           => 'Requête inconnue',
-    'auth.message.voucher_redeemed'       => 'Code d’activation utilisé avec succès',
     'auth.message.check_email'            => 'Vérifie tes e-mails pour terminer la création de ton compte',
     'auth.confirm.title' => 'Confirme ton mot de passe',
     'auth.confirm.sub' => 'Saisis le mot de passe que tu as choisi lors de ton inscription. Il sera actif une fois confirmé ici.',

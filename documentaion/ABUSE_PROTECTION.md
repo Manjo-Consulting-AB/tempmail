@@ -82,7 +82,7 @@ Allt är fail-open. Saknas tabellerna, eller kastar guarden ett fel, hanteras me
 
 `generate` och `create_personal` räknas per IP (anonym besökare) eller per konto. Över gränsen svarar anropet `success: false, rate_limited: true` med en läsbar text, som en vanlig HTTP 200 så att sidornas jQuery-hanterare visar texten. Den första överträdelsen per timme eskalerar:
 
-- **IP:** `flagMaliciousActivity()`. Tre flaggningar ger 24 h IP-blockering, som för annat missbruk.
+- **IP:** `flagMaliciousActivity()`. Tre flaggningar ger 24 h IP-blockering, tio ger permanent, som för annat missbruk. Räknaren börjar om på 1 när det gått mer än 7 dagar sedan senaste flaggningen (permanenta rader ligger kvar).
 - **Konto:** `abuseAccountStrike()`, alltså kontospåret i §2.
 
 ## 7. Avstängt konto

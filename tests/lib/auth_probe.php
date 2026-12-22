@@ -266,26 +266,24 @@ function ms_auth_json_cases(): array
     $cases = [];
 
     // request_login_link
+    $cases['login_link.bad_origin'] = $case($post(['action' => 'request_login_link', 'email' => 'alice@example.com'], ['origin' => 'bad']));
     $cases['login_link.invalid_email'] = $case($post(['action' => 'request_login_link', 'email' => 'not-an-address']));
 
-    // redeem_voucher: the success message and every voucher error
-    $cases['voucher.redeemed'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo));
-    $cases['voucher.invalid_email'] = $case($post(['action' => 'redeem_voucher', 'email' => 'nope', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo));
-    $cases['voucher.invalid_code_format'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'bad code!']));
-    $cases['voucher.invalid_or_expired_code'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'NOSUCHCODE']));
-    $cases['voucher.code_not_active'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo, ['active' => 0]));
-    $cases['voucher.code_expired'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo, ['expires' => '2020-01-01 00:00:00']));
-    $cases['voucher.code_fully_redeemed'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo, ['max' => 1, 'used' => 1]));
-    $cases['voucher.domain_not_allowed'] = $case($post(['action' => 'redeem_voucher', 'email' => 'someone@manjo.me', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo));
-    $cases['voucher.already_redeemed'] = $case($post(['action' => 'redeem_voucher', 'email' => 'alice@example.com', 'code' => 'GOODCODE']), function ($pdo, $ids) use ($voucher) {
+    // Voucher errors, reached through register_account with plan=pro
+    $pro = static fn(string $code, array $over = []): array => $register($over + ['plan' => 'pro', 'code' => $code]);
+    $cases['voucher.invalid_code_format'] = $case($post($pro('bad code!')));
+    $cases['voucher.code_not_active'] = $case($post($pro('GOODCODE')), fn($pdo) => $voucher($pdo, ['active' => 0]));
+    $cases['voucher.code_expired'] = $case($post($pro('GOODCODE')), fn($pdo) => $voucher($pdo, ['expires' => '2020-01-01 00:00:00']));
+    $cases['voucher.code_fully_redeemed'] = $case($post($pro('GOODCODE')), fn($pdo) => $voucher($pdo, ['max' => 1, 'used' => 1]));
+    // Only an unverified account older than a day reaches redemption for an address that has one.
+    $cases['voucher.already_lifetime'] = $case($post($pro('GOODCODE', ['email' => 'carol@example.com'])), function ($pdo, $ids) use ($voucher) {
         $voucher($pdo);
-        $pdo->prepare('INSERT INTO redemption_log (user_id, voucher_id) VALUES (?, 1)')->execute([$ids['alice']]);
+        $pdo->prepare("UPDATE pro_users SET account_type = 'pro', pro_expires_at = NULL, created_at = '2000-01-01 00:00:00' WHERE id = ?")->execute([$ids['carol']]);
     });
-    $cases['voucher.already_lifetime'] = $case($post(['action' => 'redeem_voucher', 'email' => 'alice@example.com', 'code' => 'GOODCODE']), function ($pdo, $ids) use ($voucher) {
+    $cases['voucher.redemption_failed'] = $case($post($pro('GOODCODE')), function ($pdo) use ($voucher) {
         $voucher($pdo);
-        $pdo->prepare("UPDATE pro_users SET account_type = 'pro', pro_expires_at = NULL WHERE id = ?")->execute([$ids['alice']]);
+        $pdo->exec('DROP TABLE redemption_log');
     });
-    $cases['voucher.redemption_failed'] = $case($post(['action' => 'redeem_voucher', 'email' => 'fresh@example.com', 'code' => 'GOODCODE']), fn($pdo) => $voucher($pdo), false);
 
     // register_account
     $cases['register.suspicious'] = $case($post($register(['email' => 'a<script>@example.com'])));
@@ -296,6 +294,8 @@ function ms_auth_json_cases(): array
     $cases['register.voucher_required'] = $case($post($register(['plan' => 'pro', 'code' => ''])));
     $cases['register.unavailable'] = $case($post($register()), null, false);
     $cases['register.check_email'] = $case($post($register()));
+    $cases['register.pro_code'] = $case($post($register(['plan' => 'pro', 'code' => 'GOODCODE'])), fn($pdo) => $voucher($pdo));
+    $cases['register.bad_origin'] = $case($post($register(), ['origin' => 'bad']));
     $cases['register.pro_bad_code'] = $case($post($register(['plan' => 'pro', 'code' => 'NOSUCHCODE'])));
 
     // password_login

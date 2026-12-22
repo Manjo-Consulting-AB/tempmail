@@ -427,7 +427,6 @@ return [
     'auth.error.session_expired'          => 'Inloggningssessionen har gått ut. Logga in igen.',
     'auth.error.incorrect_code'           => 'Fel kod',
     'auth.error.unknown_action'           => 'Ogiltig begäran',
-    'auth.message.voucher_redeemed'       => 'Värdekoden har lösts in',
     'auth.message.check_email'            => 'Kolla din e-post för att slutföra skapandet av kontot',
     'auth.confirm.title' => 'Bekräfta ditt lösenord',
     'auth.confirm.sub' => 'Skriv lösenordet du valde när du registrerade dig. Det börjar gälla när du har bekräftat det här.',
