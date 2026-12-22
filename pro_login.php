@@ -244,7 +244,7 @@ if ($signInAsked) {
 <?php if ($passwordAsked): ?>
                 <form method="post" action="pro_login.php">
 <?php foreach ($msLinkFields as $msName => $msValue): ?>
-                    <input type="hidden" name="<?php echo $msEsc($msName); ?>" value="<?php echo $msEsc($msValue); ?>">
+                    <input type="hidden" name="<?php echo htmlspecialchars($msName, ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars((string) $msValue, ENT_QUOTES, 'UTF-8'); ?>">
 <?php endforeach; ?>
                     <div class="mb-3">
                         <label for="confirmPassword" class="form-label"><?php echo te('auth.login.password'); ?></label>
