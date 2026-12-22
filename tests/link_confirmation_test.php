@@ -121,6 +121,36 @@ function plain(string $page): bool
         && strpos($page, 'name="robots" content="noindex, nofollow"') !== false;
 }
 
+/**
+ * One request over PHP's built-in web server, for the response headers (the CLI
+ * has none). The stub config takes the request from PROBE_REQUEST, so each call
+ * starts its own server. Returns [status line and headers, body].
+ */
+function served(string $script, array $req): array
+{
+    global $root, $db;
+    $env = ['PROBE_SQLITE' => $db, 'PROBE_LOG' => $db . '.log', 'PROBE_REQUEST' => json_encode($req + ['method' => 'GET', 'uri' => '/' . $script]),
+        'PII_ENCRYPTION_KEY' => MS_AUTH_ENC_KEY, 'PII_INDEX_KEY' => MS_AUTH_IDX_KEY, 'PATH' => (string) getenv('PATH')];
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $port = random_int(20000, 60000);
+        $proc = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root . '/sessions', '-d', 'display_errors=0', '-S', "127.0.0.1:{$port}", '-t', $root],
+            [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $root, $env);
+        for ($wait = 0; $wait < 50 && proc_get_status($proc)['running']; $wait++) {
+            usleep(100000);
+            $body = @file_get_contents("http://127.0.0.1:{$port}/{$script}", false, stream_context_create(['http' => ['follow_location' => 0, 'ignore_errors' => true]]));
+            if ($body !== false) {
+                $headers = implode("\n", function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : ($http_response_header ?? []));
+                proc_terminate($proc);
+                proc_close($proc);
+                return [$headers, $body];
+            }
+        }
+        proc_terminate($proc);
+        proc_close($proc);
+    }
+    return ['', ''];
+}
+
 // --- A. confirm and undo links ----------------------------------------------
 $actions = [
     'email' => ['confirm_profile_change', 'update_email', ['new_email' => 'alice.new@example.com'], 'Confirm email change', 'Email change confirmed'],
@@ -213,9 +243,25 @@ $out = run('pro_login.php', ['get' => ['token' => $token], 'session_id' => $sid]
 check('B7. a signed-in browser opening a link is left as it is', $out === '' && count_($p, 'login_tokens WHERE used = 0') === 1, $out);
 
 // Older links to pro_auth.php are sent on to pro_login.php.
-$out = run('pro_auth.php', ['get' => ['token' => $token, 'stay' => '7']]);
-check('B8. an old pro_auth.php link does not sign in or use the token up', $out === '' && count_($p, 'login_tokens WHERE used = 0') === 1 && strpos((string) file_get_contents($root . '/pro_auth.php'), "header('Location: pro_login.php?' . http_build_query(\$query));") !== false, $out);
+[$headers] = served('pro_auth.php', ['get' => ['token' => $token, 'stay' => '7']]);
+check('B8. an old pro_auth.php link redirects to pro_login.php with its period', strpos($headers, ' 302 ') !== false
+    && preg_match('/^Location: pro_login\.php\?token=' . $token . '&stay=7$/mi', $headers) === 1, $headers);
+check('B9. ... without signing in or using the token up', count_($p, 'login_tokens WHERE used = 0') === 1);
 
+// The headers of the pages a link opens. Not no-referrer: the button's POST
+// would then carry "Origin: null".
+$pages = [
+    'sign-in' => ['pro_login.php', ['get' => ['token' => $token]]],
+    'confirm' => ['pro_auth.php', ['get' => ['confirm_profile_change' => change($p, $ids['alice'], 'delete_account')]]],
+    'undo' => ['pro_auth.php', ['get' => ['undo_profile_change' => change($p, $ids['alice'], 'undo_update_email')]]],
+    'password' => ['pro_login.php', ['get' => ['token' => loginToken($ids['carol'])]]],
+];
+foreach ($pages as $name => [$script, $req]) {
+    [$headers, $body] = served($script, $req);
+    check("H. {$name} page: not stored, not framed, referrer kept to this site", preg_match('/^Referrer-Policy: same-origin$/mi', $headers) === 1
+        && preg_match('/^Cache-Control: no-store$/mi', $headers) === 1 && preg_match('/^X-Frame-Options: DENY$/mi', $headers) === 1
+        && strpos($body, 'method="post"') !== false, $headers);
+}
 // First verification: trial, language and after_login resume happen on the POST.
 [$p, $ids] = fresh();
 $p->exec("UPDATE pro_users SET password_hash = NULL WHERE id = {$ids['carol']}");
@@ -224,11 +270,11 @@ $sid = sid();
 ms_auth_probe_session($root, $sid, ['after_login' => ['route' => 'oauth_authorize', 'query' => ['client_id' => 'abc'], 'at' => time()]]);
 $req = ['uri' => '/sv/pro_login.php', 'locales' => 'en,sv', 'session_id' => $sid];
 $page = run('pro_login.php', $req + ['get' => ['token' => $token]]);
-check('B9. opening a verification link verifies nothing', row($p, $ids['carol'])['email_verified_at'] === null && count_($p, 'pro_trial_claims') === 0 && strpos(sessions(), 'after_login|') !== false, $page);
+check('B10. opening a verification link verifies nothing', row($p, $ids['carol'])['email_verified_at'] === null && count_($p, 'pro_trial_claims') === 0 && strpos(sessions(), 'after_login|') !== false, $page);
 run('pro_login.php', $req + ['method' => 'POST', 'post' => formFields($page)]);
 $carol = row($p, $ids['carol']);
-check('B10. the button verifies, grants the trial and records the language', $carol['email_verified_at'] !== null && $carol['account_type'] === 'pro' && $carol['locale'] === 'sv', json_encode($carol));
-check('B11. ... and takes the place to resume', signedIn() && strpos(sessions(), 'after_login|') === false, sessions());
+check('B11. the button verifies, grants the trial and records the language', $carol['email_verified_at'] !== null && $carol['account_type'] === 'pro' && $carol['locale'] === 'sv', json_encode($carol));
+check('B12. ... and takes the place to resume', signedIn() && strpos(sessions(), 'after_login|') === false, sessions());
 
 // --- C. pricing.php and welcome.php honour the session check -----------------
 foreach (['pricing.php', 'welcome.php'] as $script) {
@@ -237,6 +283,7 @@ foreach (['pricing.php', 'welcome.php'] as $script) {
     ms_auth_probe_session($root, $sid, ['pro_user_id' => $ids['erin'], 'pro_user_email' => 'erin@example.com']);
     $out = run($script, ['session_id' => $sid]);
     check("C. {$script}: a suspended account's session is signed out", $out !== '' && !signedIn(), sessions());
+    array_map('unlink', glob($root . '/sessions/*') ?: []);
     $out = run($script, ['session_id' => sid()]);
     check("C. {$script}: a visitor without a session still gets the page", strpos($out, '</html>') !== false && !signedIn(), $out);
 }

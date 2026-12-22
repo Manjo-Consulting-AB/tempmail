@@ -172,7 +172,9 @@ till samma endpoint, `register_account` i `pro_auth.php`.
    `redeemVoucherForEmail()`. Går inlösen inte igenom skapas inget Pro-konto.
 4. Ett verifieringsmail skickas med en engångstoken (samma `login_tokens`-tabell
    och samma tokenformat som magic link).
-5. Länken går till `pro_login.php?token=…`. Är kontot overifierat och har ett
+5. Länken går till `pro_login.php?token=…`. Att öppna den ändrar inget: sidan
+   visar en knapp, och token förbrukas först när knappen postas (samma sak för
+   bekräfta- och ångra-länkarna i `pro_auth.php`). Är kontot overifierat och har ett
    lösenord att bekräfta, ber sidan om det innan token förbrukas: rätt lösenord
    gör det till kontots lösenord, "fortsätt utan lösenord" lämnar kontot utan.
    I samma steg sätts `email_verified_at = NOW()` och användaren loggas in.
