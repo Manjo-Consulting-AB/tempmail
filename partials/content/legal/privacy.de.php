@@ -33,6 +33,9 @@ $trustedDays = 30;
 $maxSignedInDays = 90;
 $stayDays = [1, 7, 30];
 $tokenSweepDays = 30;
+$deliveryContentHours = 24; // retention_sweeps.php
+$deliveryRecordDays = 30;
+$signInRecordDays = 7;
 $pushoverChars = '4.000';
 $minAge = 16;
 $abuseEventDays = 90;
@@ -93,8 +96,9 @@ return [
                 . '<li><strong>E-Mails, die du länger aufbewahren willst</strong> – ein Pro-Konto kann die Löschung der E-Mails auf seinen Sticky-Adressen pausieren: bis zu ' . $f['hold_max'] . ' Mal pro Jahr verlängert eine Löschpause diese E-Mails auf ' . $f['hold_days'] . ' Tage ab dem Tag ihres Eingangs. Wird eine Löschpause vorzeitig beendet, bleiben die bereits verlängerten E-Mails bestehen; eine Timed-Adresse läuft immer nach ihrem eigenen Zeitplan ab. Das unten genannte Speicherlimit gilt weiterhin.</li>'
                 . '<li><strong>Alle E-Mails, bevor sie sonst ablaufen würden</strong> – für dein Konto (oder für jede einzelne Adresse, wenn sie nicht mit einem Konto verknüpft ist) gilt ein Speicherkontingent: ' . $f['quota_free_mb'] . ' MB bei einem kostenlosen Konto und ' . $f['quota_pro_mb'] . ' MB bei Pro, wobei der Pro-Wert auch während der Testphase gilt. Ist das Kontingent voll, werden die ältesten E-Mails in diesem Bereich gelöscht, um Platz zu schaffen, unabhängig davon, auf welcher Adresse sie liegen. Das Kontingent wird beim Eingang einer Nachricht geprüft; ein Konto, das auf „kostenlos“ zurückfällt (weil ein Tarif oder eine Testphase endet), wird daher beim Eintreffen neuer E-Mails, die ältesten zuerst, verkleinert.</li>'
                 . '<li><strong>Entfernte Sticky-Adressen</strong> – die Adresse selbst (nicht ihre E-Mails) wird nach dem Entfernen ' . $f['cooldown_months'] . ' Monate lang auf einer Sperrliste geführt, verknüpft mit deiner Kontonummer, damit niemand sonst sie übernehmen und E-Mails empfangen kann, die für dich bestimmt waren. Das gilt auch, nachdem dein Konto gelöscht wurde.</li>'
-                . '<li><strong>Dein Konto</strong> – bis du es löschst. Ein kostenloses Regular-Konto, bei dem sich ' . $f['delete_days'] . ' Tage lang niemand anmeldet, wird nach einer Warnung per E-Mail gelöscht.</li>'
+                . '<li><strong>Dein Konto</strong> – bis du es löschst. Ein kostenloses Regular-Konto, bei dem sich ' . $f['delete_days'] . ' Tage lang niemand anmeldet, wird nach einer Warnung per E-Mail gelöscht. Die Zeit mit Pro zählt nicht mit.</li>'
                 . '<li><strong>Server-Logs</strong> – ' . $f['log_days'] . ' Tage.</li>'
+                . '<li><strong>Webhook-Zustellungen und Sicherheitsdaten zur Anmeldung</strong> – der Inhalt einer Webhook-Zustellung wird innerhalb von ' . $deliveryContentHours . ' Stunden nach der Zustellung oder dem Aufgeben entfernt, der Eintrag zur Zustellung nach ' . $deliveryRecordDays . ' Tagen. Anmeldeversuche, Anmeldelinks und Bestätigungsanfragen werden nach etwa ' . $signInRecordDays . ' Tagen gelöscht.</li>'
                 . '<li><strong>Missbrauchszähler</strong> (Nachrichten pro Adresse, neue Adressen pro IP-Adresse und Konto) – zwei Tage. Der Eintrag über Pausen, Warnungen und andere Schutzmaßnahmen – ' . $abuseEventDays . ' Tage.</li>'
                 . '<li><strong>Vertrauenswürdige Browser für die Zwei-Faktor-Authentifizierung</strong> – ' . $trustedDays . ' Tage oder bis du sie entfernst.</li>'
                 . '<li><strong>Geräte, auf denen du angemeldet bleibst</strong> (ein Browser- und Betriebssystemname und der Zeitpunkt der letzten Verwendung) – der von dir gewählte Zeitraum, gerechnet ab dem letzten Besuch und nie mehr als ' . $maxSignedInDays . ' Tage nach deiner Anmeldung, oder bis du das Gerät entfernst, dich darauf abmeldest oder dein Passwort bzw. deine E-Mail-Adresse änderst.</li>'

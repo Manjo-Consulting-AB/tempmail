@@ -33,6 +33,9 @@ $trustedDays = 30;
 $maxSignedInDays = 90;
 $stayDays = [1, 7, 30];
 $tokenSweepDays = 30;
+$deliveryContentHours = 24; // retention_sweeps.php
+$deliveryRecordDays = 30;
+$signInRecordDays = 7;
 $pushoverChars = "4\u{00A0}000";
 $minAge = 16;
 $abuseEventDays = 90;
@@ -93,8 +96,9 @@ return [
                 . '<li><strong>Mejl du väljer att spara längre</strong> – ett Pro-konto kan pausa raderingen av mejlen på sina Sticky-adresser: upp till ' . $f['hold_max'] . ' gånger per år förlänger en paus de mejlen till ' . $f['hold_days'] . ' dagar från den dag de kom. Avslutas en paus i förtid ligger de mejl som redan förlängts kvar, och en Timed-adress går alltid ut enligt sitt eget schema. Lagringsgränsen nedan gäller fortfarande.</li>'
                 . '<li><strong>Alla mejl, innan de annars skulle gå ut</strong> – en lagringskvot gäller för ditt konto (eller för varje adress, om den inte är kopplad till ett konto): ' . $f['quota_free_mb'] . ' MB på ett gratiskonto och ' . $f['quota_pro_mb'] . ' MB på Pro, där Pro-värdet gäller även under provperioden. När kvoten är full raderas de äldsta mejlen i den omfattningen för att ge plats, oavsett vilken adress de ligger på. Kvoten läses av när ett meddelande kommer in, så ett konto som går ner till gratis (när en plan eller provperiod tar slut) trimmas, äldsta först, allteftersom nya mejl kommer.</li>'
                 . '<li><strong>Borttagna Sticky-adresser</strong> – själva adressen (inte dess mejl) sparas på en reserverad lista i ' . $f['cooldown_months'] . ' månader efter att den tagits bort, kopplad till ditt kontonummer, så att ingen annan kan ta över den och ta emot mejl som var avsedda för dig. Det gäller även efter att ditt konto raderats.</li>'
-                . '<li><strong>Ditt konto</strong> – tills du raderar det. Ett kostnadsfritt Regular-konto som ingen loggar in på under ' . $f['delete_days'] . ' dagar raderas, efter en varning via e-post.</li>'
+                . '<li><strong>Ditt konto</strong> – tills du raderar det. Ett kostnadsfritt Regular-konto som ingen loggar in på under ' . $f['delete_days'] . ' dagar raderas, efter en varning via e-post. Tid med Pro räknas inte.</li>'
                 . '<li><strong>Serverloggar</strong> – ' . $f['log_days'] . ' dagar.</li>'
+                . '<li><strong>Webhookleveranser och säkerhetsuppgifter om inloggning</strong> – innehållet i en webhookleverans tas bort inom ' . $deliveryContentHours . ' timmar efter att den har levererats eller getts upp, och posten om leveransen efter ' . $deliveryRecordDays . ' dagar. Inloggningsförsök, inloggningslänkar och bekräftelsebegäranden raderas efter ungefär ' . $signInRecordDays . ' dagar.</li>'
                 . '<li><strong>Missbruksräknare</strong> (meddelanden per adress, nya adresser per IP-adress och konto) – två dagar. Posten över pauser, varningar och andra skyddssteg – ' . $abuseEventDays . ' dagar.</li>'
                 . '<li><strong>Betrodda webbläsare för tvåfaktorsautentisering</strong> – ' . $trustedDays . ' dagar, eller tills du tar bort dem.</li>'
                 . '<li><strong>Enheter du förblir inloggad på</strong> (ett webbläsar- och operativsystemnamn, och när enheten användes senast) – den period du valde, räknad från senaste besöket och aldrig mer än ' . $maxSignedInDays . ' dagar efter att du loggade in, eller tills du tar bort enheten, loggar ut på den eller byter lösenord eller e-postadress.</li>'

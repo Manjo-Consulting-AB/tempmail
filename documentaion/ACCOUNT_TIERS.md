@@ -237,7 +237,9 @@ klarats.
 `cleanupExpiredProUsers()` i `cron/cleanup.php` raderar idag kontot helt efter
 sju dagars grace. Med en Regular-nivå är rätt beteende att degradera:
 
-1. Vid `pro_expires_at < NOW()`: sätt `account_type = 'regular'`,
+1. Pro-åtkomsten upphör vid `pro_expires_at` (`proUserIsPro()`). Tre dagar
+   senare (`PRO_DOWNGRADE_MARGIN_DAYS`, så att en förnyelse som behandlas sent
+   lämnar inställningarna kvar): sätt `account_type = 'regular'`,
    `digest_enabled = 0`, `address_ttl_days = 1`, `feed_token = NULL`, och
    pausa eller ta bort webhooks. Även kontots per-adress-flöden (#160) nollas
    i samma steg: `temp_emails.feed_token = NULL` för användarens personliga
@@ -263,9 +265,16 @@ varje körning.
 Utan städning växer `pro_users` obegränsat, och lagringsminimeringen blir svår
 att försvara. `cleanupInactiveRegularAccounts()` i `cron/cleanup.php`:
 
-- Underlag: `COALESCE(last_login_at, created_at)`.
-- Vid 11 månader utan inloggning: varningsmail, `inactivity_warned_at` sätts.
-- Vid 12 månader: kontot raderas med sina adresser och forwarders.
+- Underlag: det senaste av `COALESCE(last_login_at, created_at)` och
+  `pro_expires_at` (tid med Pro räknas inte).
+- Vid 11 månader utan inloggning: varningsmail, `inactivity_warned_at` sätts
+  endast när `mail()` tagit emot brevet.
+- Vid 12 månader: kontot raderas med sina adresser och forwarders, men bara om
+  varningen är minst `REGULAR_INACTIVITY_DAYS - REGULAR_INACTIVITY_WARN_DAYS`
+  dagar gammal. Ett konto som redan passerat gränsen varnas först. En varning
+  från före senaste inloggningen eller Pro-slutet räknas inte.
+- Ett konto med en Paddle-prenumeration som inte är `canceled` raderas aldrig.
+  Saknas en kolumn eller Paddle-tabellen raderas ingenting.
 - Konton med `account_type = 'pro'` rörs aldrig, oavsett inaktivitet.
 
 Trösklarna är konfigurerbara via `REGULAR_INACTIVITY_DAYS` och
@@ -433,8 +442,8 @@ bara ett meddelandes utgångsdatum framåt, den rör varken kvotens storlek elle
   som mest en WARNING med `user_id` — och kan aldrig fördröja eller avvisa ett
   mejl.
 - **Vid degradering.** När Pro tar slut (avsnitt 6.1) är ägaren inte längre Pro,
-  så `resolveExpiresAt()` slutar lägga på spärren: ny post får den vanliga
-  livslängden, och `address_ttl_days` sätts till 1 av degraderingen. Post som
+  så `resolveExpiresAt()` slutar lägga på spärren: ny post får en dags
+  livslängd direkt, och `address_ttl_days` sätts till 1 av degraderingen. Post som
   redan förlängts behåller sitt datum och följer den ordinarie
   degraderingsvägen — Sticky-adresserna och deras post raderas
   `pro_expires_at + 7 dagar` enligt 6.1 punkt 4.

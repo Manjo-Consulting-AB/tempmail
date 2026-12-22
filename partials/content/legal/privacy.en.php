@@ -54,6 +54,9 @@ $trustedDays = 30;      // how long a trusted browser and its cookie last
 $maxSignedInDays = 90;  // stay-signed-in: the cap counted from sign-in
 $stayDays = [1, 7, 30]; // the choices for staying signed in
 $tokenSweepDays = 30;   // a revoked or expired access token is deleted this long after
+$deliveryContentHours = 24; // retention_sweeps.php
+$deliveryRecordDays = 30;
+$signInRecordDays = 7;
 $pushoverChars = '4,000'; // the excerpt Pushover gets, written for this language
 $abuseEventDays = 90;   // the record of pauses, warnings and other protective steps
 $minAge = 16;           // the age below which Mail Shield is not meant for children
@@ -114,8 +117,9 @@ return [
                 . '<li><strong>Mail you choose to keep longer</strong> — a Pro account can hold back the clean-up of its sticky addresses\' mail: up to ' . $f['hold_max'] . ' times a year, a hold extends that mail to ' . $f['hold_days'] . ' days from the day it arrived. Ending a hold early leaves the mail that was already extended in place, and a timed address always expires on its own schedule. The storage limit below still applies.</li>'
                 . '<li><strong>Any mail, before it would otherwise expire</strong> — a storage quota applies to your account (or to each address, if it is not linked to an account): ' . $f['quota_free_mb'] . ' MB on a free account and ' . $f['quota_pro_mb'] . ' MB on Pro, with the Pro figure also during the trial. When it is full, the oldest mail in that scope is deleted to make room, whichever address it is in. The quota is read when a message arrives, so an account that drops to free (a plan or a trial ending) is trimmed, oldest first, as new mail comes in.</li>'
                 . '<li><strong>Removed sticky addresses</strong> — the address itself (not its mail) is kept on a reserved list for ' . $f['cooldown_months'] . ' months after it is removed, linked to your account number, so nobody else can take it over and receive mail meant for you. This also applies after your account is deleted.</li>'
-                . '<li><strong>Your account</strong> — until you delete it. A free Regular account nobody signs in to for ' . $f['delete_days'] . ' days is deleted, after an email warning.</li>'
+                . '<li><strong>Your account</strong> — until you delete it. A free Regular account nobody signs in to for ' . $f['delete_days'] . ' days is deleted, after an email warning. Time with a Pro plan does not count.</li>'
                 . '<li><strong>Server logs</strong> — ' . $f['log_days'] . ' days.</li>'
+                . '<li><strong>Webhook deliveries and sign-in security records</strong> — the content of a webhook delivery is removed within ' . $deliveryContentHours . ' hours after it is delivered or given up, and the delivery record after ' . $deliveryRecordDays . ' days. Sign-in attempts, sign-in links and confirmation requests are deleted after about ' . $signInRecordDays . ' days.</li>'
                 . '<li><strong>Abuse counters</strong> (messages per address, new addresses per IP address and account) — two days. The record of pauses, warnings and other protective steps — ' . $abuseEventDays . ' days.</li>'
                 . '<li><strong>Trusted browsers for two-factor authentication</strong> — ' . $trustedDays . ' days, or until you remove them.</li>'
                 . '<li><strong>Devices you keep signed in</strong> (a browser and operating system name, and when it was last used) — the period you chose, counted from the last visit and never more than ' . $maxSignedInDays . ' days after you signed in, or until you remove the device, sign out on it, or change your password or email address.</li>'

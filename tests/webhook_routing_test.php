@@ -592,12 +592,21 @@ ms_test_same('15j. the write succeeded', true, $result['success'] ?? null);
 $pdo = ms_test_refresh_db($msSqlite);
 ms_test_same('15k. two link rows are stored', 2, ms_wr_link_count($pdo, $apHookA));
 
+$pdo = ms_test_refresh_db($msSqlite);
+$msDelivery = $pdo->prepare("INSERT INTO pro_webhook_deliveries (webhook_id, user_id, payload) VALUES (?, ?, '{}')");
+$msDelivery->execute([$apHookA, $apUser]);
+$msDelivery->execute([$apHookA + 1000, $apUser]);
+$msDelivery = null;
+
 $result = ms_test_json('15l. webhook_delete answers', $msAction('pro_profile.php', 'webhook_delete', ['id' => $apHookA], $apUser));
 ms_test_same('15m. the delete succeeded', true, $result['success'] ?? null);
 
 $pdo = ms_test_refresh_db($msSqlite);
 ms_test_check('15n. the hook row is gone', !ms_wr_hook_exists($pdo, $apHookA));
 ms_test_same('15o. its link rows are gone too', 0, ms_wr_link_count($pdo, $apHookA));
+$msCount = static fn(int $id): int => (int) $pdo->query('SELECT COUNT(*) FROM pro_webhook_deliveries WHERE webhook_id = ' . $id)->fetchColumn();
+ms_test_same('15o2. and its delivery records', 0, $msCount($apHookA));
+ms_test_same('15o3. another hook\'s delivery records stay', 1, $msCount($apHookA + 1000));
 ms_test_check(
     '15p. the addresses themselves survive their hook',
     ms_test_address_exists($pdo, $apAddr1) && ms_test_address_exists($pdo, $apAddr2),
