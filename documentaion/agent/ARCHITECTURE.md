@@ -92,8 +92,8 @@
   },
   
   "greylist": {
-    "enabled": true,
-    "days": 30
+    "enabled": false,
+    "days": 0
   },
   
   "runtime": {

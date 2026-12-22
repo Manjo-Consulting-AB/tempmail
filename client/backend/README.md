@@ -5,7 +5,7 @@ The backend scaffold now uses MySQL for client script storage.
 - create script
 - list scripts
 - add/remove whitelist and blacklist patterns
-- update greylist days
+- update greylist days (mail older than that is deleted; 0, the default, turns it off)
 - schedule pending sync
 - cancel pending sync
 - run pending syncs

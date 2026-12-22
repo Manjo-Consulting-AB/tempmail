@@ -63,7 +63,7 @@ Content-Type: application/json
 | `action` | string | "update_lists" - typ av webhook |
 | `data.whitelist` | array | Array av email/domäner att vitlista (kan innehålla wildcards) |
 | `data.blacklist` | array | Array av email/domäner att svartlista |
-| `data.greylist_days` | integer | Antal dagar för grålist innan radering |
+| `data.greylist_days` | integer | Mail äldre än så många dagar raderas; 0 = av (standard) |
 | `signature` | string | RSA-SHA256 signatur över payload (utan signature-fältet) |
 
 ---

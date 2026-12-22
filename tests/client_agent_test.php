@@ -274,7 +274,7 @@ PHP);
 require $probe . '/client/backend/bootstrap.php';
 
 $pdo->exec('CREATE TABLE pro_users (id INTEGER PRIMARY KEY, agent_signing_public_key TEXT, agent_signing_private_key_enc TEXT, agent_signing_key_version INTEGER DEFAULT 1, agent_signing_updated_at TEXT)');
-$pdo->exec('CREATE TABLE client_scripts (id INTEGER PRIMARY KEY AUTOINCREMENT, script_id TEXT UNIQUE, owner_pro_user_id INTEGER, label TEXT, target_host TEXT, target_path TEXT, greylist_days INTEGER, whitelist_json TEXT, blacklist_json TEXT, spam_filters_json TEXT, pending_sync_at TEXT, last_webhook_sent_at TEXT, sync_status TEXT, sync_message TEXT, last_webhook_result_json TEXT, dry_run INTEGER, created_at TEXT, updated_at TEXT)');
+$pdo->exec('CREATE TABLE client_scripts (id INTEGER PRIMARY KEY AUTOINCREMENT, script_id TEXT UNIQUE, owner_pro_user_id INTEGER, label TEXT, target_host TEXT, target_path TEXT, greylist_days INTEGER DEFAULT 30, whitelist_json TEXT, blacklist_json TEXT, spam_filters_json TEXT, pending_sync_at TEXT, last_webhook_sent_at TEXT, sync_status TEXT, sync_message TEXT, last_webhook_result_json TEXT, dry_run INTEGER, created_at TEXT, updated_at TEXT)');
 $pdo->exec('INSERT INTO pro_users (id) VALUES (1)');
 file_put_contents($probe . '/kek', bin2hex(random_bytes(32)));
 putenv('CLIENT_BACKEND_KEK_PATH=' . $probe . '/kek');
@@ -282,6 +282,7 @@ putenv('CLIENT_BACKEND_KEK_PATH=' . $probe . '/kek');
 $first = clientBackendEnsureUserSigningKeys(1);
 $script = clientBackendCreateScript(['owner_pro_user_id' => 1, 'target_host' => '93.184.216.34', 'target_path' => '/agent.php']);
 $sid = $script['script_id'];
+check('a new script has age-based deletion off', ($script['greylist_days'] ?? null) === 0 && (clientBackendGetScript($sid)['greylist_days'] ?? null) === 0);
 
 $dir = $base . '/rotation';
 $root = $dir . '/private';
@@ -314,6 +315,28 @@ function clientBackendTestTransport(string $url, string $body, string $signature
 $result = clientBackendDispatchWebhookToScript($sid);
 check('the backend delivers over https', strpos($sentTo[0]['url'] ?? '', 'https://93.184.216.34/agent.php?') === 0, $sentTo[0]['url'] ?? 'nothing sent');
 check('the downloaded key verifies the backend\'s sync', ($result['status'] ?? '') === 'sent', (string) json_encode($result['response_body'] ?? null));
+
+require $repo . '/client/agent/bootstrap.php';
+$stored = static function () use ($root, $sid): array {
+    return (array) json_decode((string) file_get_contents("{$root}/storage/{$sid}.json"), true);
+};
+$deletesOld = static function () use ($stored): bool {
+    return clientAgentShouldDeleteMessage($stored(), 'someone@example.org', 's', 'b', strtotime('-10 years'));
+};
+
+clientBackendAddListItem($sid, 'whitelist', 'a@example.com');
+check('a sync after only adding a whitelist entry deletes nothing by age',
+    ($stored()['whitelist'] ?? []) === ['a@example.com'] && ($stored()['greylist_days'] ?? null) === 0 && !$deletesOld());
+sleep(1);
+clientBackendUpdateSettings($sid, ['greylist_days' => '14']);
+check('a chosen number of days reaches the agent', ($stored()['greylist_days'] ?? null) === 14 && $deletesOld());
+sleep(1);
+clientBackendUpdateSettings($sid, ['greylist_days' => '0']);
+check('0 survives a save and a sync', (clientBackendGetScript($sid)['greylist_days'] ?? null) === 0
+    && ($stored()['greylist_days'] ?? null) === 0 && !$deletesOld());
+$manage = (string) file_get_contents($repo . '/client_agent_manage.php');
+check('the form shows a saved 0 as 0 and says what the number deletes',
+    strpos($manage, 'script.greylist_days ?? 0') !== false && strpos($manage, 'is DELETED from your mailbox') !== false);
 
 $sentTo = [];
 sleep(1);
@@ -357,6 +380,36 @@ check('TLS verification and address pinning are on',
     strpos($backend, 'CURLOPT_SSL_VERIFYPEER, true') !== false
     && strpos($backend, 'CURLOPT_SSL_VERIFYHOST, 2') !== false
     && strpos($backend, 'CURLOPT_RESOLVE') !== false);
+
+echo "\nReinstall\n";
+$dir = $base . '/reinstall';
+$root = $dir . '/private';
+mkdir($dir . '/www', 0700, true);
+mkdir($root . '/storage', 0700, true);
+$embedded = makeKeys();
+$successor = makeKeys();
+$fresh = makeKeys();
+file_put_contents("{$root}/storage/{$id}.json", json_encode([
+    'script_id' => $id,
+    'blacklist' => ['kept@example.com'],
+    'signing_public_key' => $successor['public'],
+    'signing_key_anchor' => hash('sha256', trim($embedded['public'])),
+]));
+file_put_contents($dir . '/www/agent.php', clientBackendRenderAgentDownload((string) file_get_contents($repo . '/client/agent/agent.php'), $fresh['public']));
+copy($repo . '/client/agent/install.php', $dir . '/www/install.php');
+$process = proc_open([PHP_BINARY, $dir . '/www/install.php', '--install'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir . '/www');
+fwrite($pipes[0], implode("\n", [$id, $root, 'imap.example.com', '993', 'yes', 'INBOX', 'u@example.com', 'secret']) . "\n");
+fclose($pipes[0]);
+$output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+check('install.php completes on a new download', proc_close($process) === 0, $output);
+$url = startServer($dir . '/www', ['CLIENT_AGENT_PRIVATE_ROOT' => $root, 'CLIENT_AGENT_USE_EXTERNAL_BOOTSTRAP' => '0']) . '?script_id=' . $id;
+$body = makeBody($id, ['whitelist' => ['x@example.com']]);
+$response = http($url, $body, sign($body, $successor['private']));
+check('the key stored before the new download is no longer used', ($response['json']['status'] ?? '') === 'error', $response['raw']);
+$response = http($url, $body, sign($body, $fresh['private']));
+$s = (array) json_decode((string) file_get_contents("{$root}/storage/{$id}.json"), true);
+check('the new download\'s embedded key is used, other settings stay',
+    ($response['json']['status'] ?? '') === 'ok' && $s['blacklist'] === ['kept@example.com'] && $s['whitelist'] === ['x@example.com'], $response['raw']);
 
 echo "\n" . ($failures === 0 ? 'All checks passed.' : "{$failures} check(s) failed.") . "\n";
 exit($failures === 0 ? 0 : 1);

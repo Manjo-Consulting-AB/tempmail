@@ -296,7 +296,7 @@ function clientBackendHydrateScriptRow(array $row): array {
         'label' => (string) ($row['label'] ?? 'New script'),
         'target_host' => $row['target_host'] !== null ? (string) $row['target_host'] : null,
         'target_path' => (string) ($row['target_path'] ?? '/client/agent/agent.php'),
-        'greylist_days' => (int) ($row['greylist_days'] ?? 30),
+        'greylist_days' => (int) ($row['greylist_days'] ?? 0),
         'whitelist' => clientBackendDecodeJsonList($row['whitelist_json'] ?? '[]'),
         'blacklist' => clientBackendDecodeJsonList($row['blacklist_json'] ?? '[]'),
         'spam_filters' => clientBackendDecodeJsonObjects($row['spam_filters_json'] ?? '[]'),
@@ -399,7 +399,7 @@ function clientBackendScriptDbValues(array $script): array {
         'label' => (string) ($script['label'] ?? 'New script'),
         'target_host' => ($script['target_host'] ?? null) !== null && (string) $script['target_host'] !== '' ? (string) $script['target_host'] : null,
         'target_path' => (string) ($script['target_path'] ?? '/client/agent/agent.php'),
-        'greylist_days' => (int) ($script['greylist_days'] ?? 30),
+        'greylist_days' => (int) ($script['greylist_days'] ?? 0),
         'whitelist_json' => clientBackendEncodeJsonList($whitelist),
         'blacklist_json' => clientBackendEncodeJsonList($blacklist),
         'pending_sync_at' => ($script['pending_sync_at'] ?? null) !== null && (string) $script['pending_sync_at'] !== '' ? (string) $script['pending_sync_at'] : null,
@@ -594,7 +594,8 @@ function clientBackendCreateScript(array $input): array {
         'label' => $input['label'] ?? 'New script',
         'target_host' => $targetHost,
         'target_path' => $targetPath,
-        'greylist_days' => 30,
+        // Age-based deletion is off until the user sets a number of days.
+        'greylist_days' => 0,
         'whitelist' => [],
         'blacklist' => [],
         'spam_filters' => [],
@@ -739,7 +740,7 @@ function clientBackendRemoveListItem(string $scriptId, string $type, string $pat
 function clientBackendUpdateSettings(string $scriptId, array $changes): ?array {
     $changesToApply = [];
     if (isset($changes['greylist_days'])) {
-        $changesToApply['greylist_days'] = (int) $changes['greylist_days'];
+        $changesToApply['greylist_days'] = max(0, (int) $changes['greylist_days']);
     }
     if (isset($changes['label'])) {
         $changesToApply['label'] = (string) $changes['label'];
@@ -1049,7 +1050,7 @@ function clientBackendBuildWebhookPayload(array $script, string $action = 'updat
             'whitelist' => $script['whitelist'] ?? [],
             'blacklist' => $script['blacklist'] ?? [],
             'spam_filters' => $script['spam_filters'] ?? [],
-            'greylist_days' => (int) ($script['greylist_days'] ?? 30),
+            'greylist_days' => (int) ($script['greylist_days'] ?? 0),
             'dry_run' => false,
             'signing_key_id' => $signing['key_id'] ?? null,
             'signing_public_key' => $signing['public_pem'] ?? null,
