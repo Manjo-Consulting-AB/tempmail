@@ -77,7 +77,7 @@ return [
             'heading' => 'Ditt konto',
             'html'    => '<p>Du behöver ett konto för att använda Mail Shield. Du måste ange en riktig e-postadress som du kontrollerar, hålla ditt lösenord för dig själv och berätta för oss om du tror att någon annan har tillgång till ditt konto. Du ansvarar för vad som sker med ditt konto.</p>'
                 . '<p>Du måste vara minst 16 år, eller ha uppnått åldern för digitalt samtycke där du bor om den är högre.</p>'
-                . '<p>Ett gratis Regular-konto som ingen har loggat in på under ' . $f['delete_days'] . ' dagar raderas, tillsammans med dess adresser och mejl. Vi mejlar en varning ' . ($f['delete_days'] - $f['warn_days']) . ' dagar innan det sker. Pro-konton raderas inte på grund av inaktivitet.</p>'
+                . '<p>Ett gratis Regular-konto som ingen har loggat in på under ' . $f['delete_days'] . ' dagar raderas, tillsammans med dess adresser och mejl. Vi mejlar en varning ' . ($f['delete_days'] - $f['warn_days']) . ' dagar innan det sker. Pro-konton raderas inte på grund av inaktivitet, och tid med Pro räknas inte in i den.</p>'
                 . '<p>Du kan radera ditt konto när som helst från din profil. Raderingen tar bort dina adresser och ditt mejl.</p>',
         ],
         [

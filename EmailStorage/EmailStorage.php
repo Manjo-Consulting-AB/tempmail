@@ -552,11 +552,17 @@ final class EmailStorage
             if ($ttlDays !== null) {
                 $retentionDays = max(1, min(self::MAX_RETENTION_DAYS, $ttlDays));
 
+                // A longer window is a Pro setting, and it stays stored for a
+                // while after Pro has ended (cron/cleanup.php).
+                if ($retentionDays > 1 && $this->ownerIsPro($proUserId) === false) {
+                    $retentionDays = 1;
+                }
+
                 // Checked in this order so no query is spent when it cannot
                 // matter: the Sticky test is free, the entitlement and the hold
                 // are one lookup each and only for a Sticky address of an owner
                 // who is still Pro.
-                if ($this->isStickyAddress($ownership) && $this->ownerIsPro($proUserId)) {
+                if ($this->isStickyAddress($ownership) && $this->ownerIsPro($proUserId) === true) {
                     $holdDays = $this->activeRetentionHoldDays($proUserId);
                     if ($holdDays !== null) {
                         $retentionDays = max($retentionDays, min(self::MAX_RETENTION_DAYS, $holdDays));
@@ -590,9 +596,10 @@ final class EmailStorage
      * `pro_expires_at` NULL or in the future, falling back to the expiry alone
      * while `migrate_account_types.php` has not added the column. Decided on
      * this service's own connection rather than that helper's global, and
-     * fail-closed the same way: an error or a missing row means "not Pro".
+     * fail-closed the same way: a missing row means "not Pro". An error answers
+     * null, so it neither adds a hold nor shortens a stored retention window.
      */
-    private function ownerIsPro(int $proUserId): bool
+    private function ownerIsPro(int $proUserId): ?bool
     {
         try {
             if ($this->hasAccountTypeColumn()) {
@@ -617,7 +624,7 @@ final class EmailStorage
             return $row['pro_expires_at'] === null || strtotime((string)$row['pro_expires_at']) >= time();
         } catch (\Throwable $e) {
             $this->log('WARNING', 'EmailStorage could not read the Pro entitlement', ['pro_user_id' => $proUserId, 'error' => $e->getMessage()]);
-            return false;
+            return null;
         }
     }
 

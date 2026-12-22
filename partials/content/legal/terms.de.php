@@ -77,7 +77,7 @@ return [
             'heading' => 'Dein Konto',
             'html'    => '<p>Du brauchst ein Konto, um Mail Shield zu nutzen. Du musst eine echte E-Mail-Adresse angeben, die du kontrollierst, dein Passwort für dich behalten und uns Bescheid geben, wenn du glaubst, dass jemand anderes Zugriff auf dein Konto hat. Du bist für das verantwortlich, was unter deinem Konto geschieht.</p>'
                 . '<p>Du musst mindestens 16 Jahre alt sein oder das Alter für die digitale Einwilligung an deinem Wohnort erreicht haben, falls dieses höher ist.</p>'
-                . '<p>Ein kostenloses Regular-Konto, bei dem sich ' . $f['delete_days'] . ' Tage lang niemand angemeldet hat, wird zusammen mit seinen Adressen und E-Mails gelöscht. Wir senden ' . ($f['delete_days'] - $f['warn_days']) . ' Tage vorher eine Warnung per E-Mail. Pro-Konten werden nicht wegen Inaktivität gelöscht.</p>'
+                . '<p>Ein kostenloses Regular-Konto, bei dem sich ' . $f['delete_days'] . ' Tage lang niemand angemeldet hat, wird zusammen mit seinen Adressen und E-Mails gelöscht. Wir senden ' . ($f['delete_days'] - $f['warn_days']) . ' Tage vorher eine Warnung per E-Mail. Pro-Konten werden nicht wegen Inaktivität gelöscht, und die Zeit mit Pro zählt dabei nicht mit.</p>'
                 . '<p>Du kannst dein Konto jederzeit in deinem Profil löschen. Die Löschung entfernt deine Adressen und deine E-Mails.</p>',
         ],
         [

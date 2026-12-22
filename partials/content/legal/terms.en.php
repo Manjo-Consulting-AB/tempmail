@@ -80,7 +80,7 @@ return [
             'heading' => 'Your account',
             'html'    => '<p>You need an account to use Mail Shield. You must give a real email address you control, keep your password to yourself, and tell us if you think someone else has access to your account. You are responsible for what happens under your account.</p>'
                 . '<p>You must be at least 16 years old, or the age of digital consent where you live if that is higher.</p>'
-                . '<p>A free Regular account that nobody has signed in to for ' . $f['delete_days'] . ' days is deleted, together with its addresses and mail. We email a warning ' . ($f['delete_days'] - $f['warn_days']) . ' days before that happens. Pro accounts are not deleted for inactivity.</p>'
+                . '<p>A free Regular account that nobody has signed in to for ' . $f['delete_days'] . ' days is deleted, together with its addresses and mail. We email a warning ' . ($f['delete_days'] - $f['warn_days']) . ' days before that happens. Pro accounts are not deleted for inactivity, and time with a Pro plan does not count towards it.</p>'
                 . '<p>You can delete your account at any time from your profile. Deletion removes your addresses and your mail.</p>',
         ],
         [
