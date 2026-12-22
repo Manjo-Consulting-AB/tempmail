@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Requête inconnue',
     'auth.message.voucher_redeemed'       => 'Code d’activation utilisé avec succès',
     'auth.message.check_email'            => 'Vérifie tes e-mails pour terminer la création de ton compte',
+    'auth.confirm.title' => 'Confirme ton mot de passe',
+    'auth.confirm.sub' => 'Saisis le mot de passe que tu as choisi lors de ton inscription. Il sera actif une fois confirmé ici.',
+    'auth.confirm.submit' => 'Confirmer et se connecter',
+    'auth.confirm.skip_hint' => 'Tu ne t’es pas inscrit toi-même ou tu as oublié le mot de passe ? Continue sans. Tu pourras en définir un plus tard dans ton profil.',
+    'auth.confirm.skip' => 'Continuer sans mot de passe',
+    'auth.confirm.error' => 'Ce n’est pas le mot de passe associé à ce lien. Réessaie ou continue sans.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Adresse e-mail non valide',

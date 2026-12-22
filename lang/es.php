@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Solicitud desconocida',
     'auth.message.voucher_redeemed'       => 'Código canjeado correctamente',
     'auth.message.check_email'            => 'Revisa tu correo para terminar de crear tu cuenta',
+    'auth.confirm.title' => 'Confirma tu contraseña',
+    'auth.confirm.sub' => 'Escribe la contraseña que elegiste al registrarte. Empezará a funcionar cuando la confirmes aquí.',
+    'auth.confirm.submit' => 'Confirmar e iniciar sesión',
+    'auth.confirm.skip_hint' => '¿No te has registrado tú o has olvidado la contraseña? Continúa sin ella. Podrás crear una más tarde en tu perfil.',
+    'auth.confirm.skip' => 'Continuar sin contraseña',
+    'auth.confirm.error' => 'Esa no es la contraseña de este enlace. Inténtalo de nuevo o continúa sin ella.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Dirección de correo no válida',

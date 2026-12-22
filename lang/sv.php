@@ -429,6 +429,12 @@ return [
     'auth.error.unknown_action'           => 'Ogiltig begäran',
     'auth.message.voucher_redeemed'       => 'Värdekoden har lösts in',
     'auth.message.check_email'            => 'Kolla din e-post för att slutföra skapandet av kontot',
+    'auth.confirm.title' => 'Bekräfta ditt lösenord',
+    'auth.confirm.sub' => 'Skriv lösenordet du valde när du registrerade dig. Det börjar gälla när du har bekräftat det här.',
+    'auth.confirm.submit' => 'Bekräfta och logga in',
+    'auth.confirm.skip_hint' => 'Har du inte registrerat dig själv, eller glömt lösenordet? Fortsätt utan. Du kan välja ett lösenord senare i din profil.',
+    'auth.confirm.skip' => 'Fortsätt utan lösenord',
+    'auth.confirm.error' => 'Det är inte lösenordet som hör till den här länken. Försök igen eller fortsätt utan.',
 
     // voucherRedemptionErrorKey() i pro_auth.php
     'voucher.error.invalid_email'          => 'Ogiltig e-postadress',

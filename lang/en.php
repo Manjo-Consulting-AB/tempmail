@@ -433,6 +433,12 @@ return [
     'auth.error.unknown_action'           => 'Unknown request',
     'auth.message.voucher_redeemed'       => 'Voucher redeemed successfully',
     'auth.message.check_email'            => 'Check your email to finish creating your account',
+    'auth.confirm.title' => 'Confirm your password',
+    'auth.confirm.sub' => 'Type the password you chose when you registered. It starts working once you have confirmed it here.',
+    'auth.confirm.submit' => 'Confirm and sign in',
+    'auth.confirm.skip_hint' => 'Did not register yourself, or forgot the password? Continue without one. You can set a password later in your profile.',
+    'auth.confirm.skip' => 'Continue without a password',
+    'auth.confirm.error' => 'That is not the password this link was sent for. Try again, or continue without one.',
 
     // voucherRedemptionErrorKey() in pro_auth.php; the English text is what voucherRedemptionErrorMessage() returns
     'voucher.error.invalid_email'          => 'Invalid email address',
